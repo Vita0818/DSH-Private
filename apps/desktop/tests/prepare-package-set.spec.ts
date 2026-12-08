@@ -84,18 +84,14 @@ describe('desktop package-set selection', () => {
     ])
   })
 
-  it('requires both Desktop Host and public CLI entries', () => {
-    const files = [
-      'package/lib/index.js',
-      'package/lib/cli.js',
-    ]
+  it('requires the Desktop Host, CLI entry, and macOS profile patch', () => {
+    const files = DESKTOP_HOST_RUNTIME_FILES.map(file => `package/${file}`)
     expect(() => {
       assertDesktopHostPackageFiles(files)
     }).not.toThrow()
-    expect(() => {
-      assertDesktopHostPackageFiles(files.slice(1))
-    }).toThrow(/lib\/index\.js/u)
-    expect(() => { assertDesktopHostPackageFiles(files.slice(0, 1)) }).toThrow(/lib\/cli\.js/u)
+    for (const file of files) {
+      expect(() => { assertDesktopHostPackageFiles(files.filter(candidate => candidate !== file)) }).toThrow(file)
+    }
   })
 })
 

@@ -1,0 +1,9 @@
+version: 1
+scenario: macos-desktop-profile
+profile: web
+composition: web-macos-desktop
+recording: authored
+platform: posix
+header:
+  class: web-macos-desktop
+  pin: true

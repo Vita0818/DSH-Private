@@ -2,9 +2,11 @@
 import { resolve } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentPresets from '@deepseek-ai/dsh-agent-preset-registry'
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
 import ComputerUseRegistry from '@deepseek-ai/dsh-computer-use'
+import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import Subprocess from '@deepseek-ai/dsh-subprocess'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -108,6 +110,46 @@ it('accepts a matching preset registered after the CUA provider', async () => {
   } })
   const handle = await create('late-preset', 'ptc')
   expect(ctx.tools.get('cua', handle.agent)).toBeDefined()
+})
+
+it.each(['ptc', false] as const)('admits on-demand CUA only for the activating Agent with preset %s', async (agentPreset) => {
+  const { ctx, create } = await setup()
+  const mounted = await ctx.plugin(provider, { agentPreset, startOnDemand: true })
+  const owner = await create('cua-on-demand', 'ptc')
+  const other = await create('cua-other-session', 'ptc')
+  const signal = AbortSignal.timeout(5000)
+  const modelSelection = { provider: 'test', model: 'test' }
+  const before = await ctx.tools.resolve({ agent: owner.agent, modelSelection, signal })
+  onTestFinished(before.dispose)
+  expect(ctx.tools.schemas(owner.agent, before).map(tool => tool.name)).toContain('cua_start')
+  expect(ctx.tools.executable('cua', owner.agent, before)).toBeUndefined()
+  const guidanceOf = async (agent: Agent) => (await ctx.systemPrompt.assemble({ scope: agent }))
+    .sections.find(section => section.name === 'computer-use:dsh-cua')?.text
+  expect(await guidanceOf(owner.agent)).toBe('')
+
+  const call = (name: string, args: Record<string, unknown>) => ctx.tools.execute({
+    agent: owner.agent, signal, toolSet: before,
+    calls: [{ type: 'tool-call', id: ToolCallId(name), name, arguments: JSON.stringify(args) }],
+  })
+  const early = await call('cua', { method: 'getCapabilities', params: {} })
+  expect(early.results[0]?.result.error?.info?.code).toBe('UNKNOWN_TOOL')
+  const started = await call('cua_start', {})
+  expect(started.results[0]?.result.isError).toBe(false)
+  expect(ctx.tools.executable('cua', owner.agent, before)).toBeUndefined()
+
+  const admitted = await ctx.tools.resolve({ agent: owner.agent, modelSelection, signal })
+  const idle = await ctx.tools.resolve({ agent: other.agent, modelSelection, signal })
+  onTestFinished(admitted.dispose)
+  onTestFinished(idle.dispose)
+  expect(ctx.tools.executable('cua', owner.agent, admitted)).toBeDefined()
+  expect(await guidanceOf(owner.agent)).toContain('Fixture CUA guidance')
+  expect(ctx.tools.executable('cua', other.agent, idle)).toBeUndefined()
+  expect(await guidanceOf(other.agent)).toBe('')
+
+  await mounted.dispose()
+  expect(ctx.tools.get('cua_start', owner.agent)).toBeUndefined()
+  expect(ctx.tools.executable('cua', owner.agent, admitted)).toBeUndefined()
+  expect(await guidanceOf(owner.agent)).toBeUndefined()
 })
 
 it.each([

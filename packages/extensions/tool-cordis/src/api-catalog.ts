@@ -724,6 +724,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Persist complete raw configs and apply them through the normal Loader path.',
     methods: [
       {
+        signature: 'retainEntries(filename: string, ids: readonly string[]): void',
+        description: 'Retain selected profile overrides alongside the active profile\'s ordinary writes.',
+        parameters: [{ name: 'filename', description: 'JSON file that stores the retained configuration rows.' }, { name: 'ids', description: 'Profile patch entry IDs to retain across launches.' }],
+      },
+      {
         signature: 'entries(): Entry[]',
         description: 'Addressable profile rows; nested Includes have independent configuration ownership.',
         parameters: [],

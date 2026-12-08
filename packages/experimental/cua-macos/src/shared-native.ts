@@ -56,7 +56,11 @@ class SharedNativeChannel implements NativeChannel {
   private cleanupTimer: ReturnType<typeof setTimeout> | undefined
   private cleanupFailure: Error | undefined
 
-  constructor(private readonly owner: { subprocess: Pick<SubprocessRuntime, 'spawn'> }, private readonly config: NativeClientConfig) {
+  constructor(
+    private readonly owner: { subprocess: Pick<SubprocessRuntime, 'spawn'> },
+    private readonly config: NativeClientConfig,
+    private readonly runtimeDirectory: string | undefined,
+  ) {
     this.stdin = new Writable({
       write: (chunk: Buffer, encoding, callback) => {
         void this.ready.promise.then((socket) => {
@@ -138,7 +142,7 @@ class SharedNativeChannel implements NativeChannel {
     const helperPath = await realpath(this.config.helperPath)
     const runtimeKey = createHash('sha256').update(await readFile(helperPath, { signal: this.startup.signal })).digest('hex')
     const uid = userInfo().uid
-    const directory = `/tmp/dsh-cua-${uid}`
+    const directory = this.runtimeDirectory ?? `/tmp/dsh-cua-${uid}`
     try { await mkdir(directory, { mode: 0o700 }) }
     catch (error) {
       if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
@@ -287,8 +291,11 @@ class SharedNativeChannel implements NativeChannel {
  * Prepare or join the native process; writes wait for identity-checked readiness.
  * @param owner - Provider owning the short-lived native startup command.
  * @param config - Native runtime identity, operation limits and connection deadlines.
+ * @param runtimeDirectory - Optional directory for the native helper socket, lock, and identity files.
  * @returns One independently disposable Agent connection, without operation replay.
  */
-export function createSharedNativeChannel(owner: { subprocess: Pick<SubprocessRuntime, 'spawn'> }, config: NativeClientConfig): NativeChannel {
-  return new SharedNativeChannel(owner, config)
+export function createSharedNativeChannel(
+  owner: { subprocess: Pick<SubprocessRuntime, 'spawn'> }, config: NativeClientConfig, runtimeDirectory?: string,
+): NativeChannel {
+  return new SharedNativeChannel(owner, config, runtimeDirectory)
 }

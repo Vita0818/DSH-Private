@@ -187,6 +187,8 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
           serverName: config.serverName,
           toolCallTimeoutMs: config.toolCallTimeoutMs,
           signal,
+          ...config.allowedTools === undefined ? {} : { allowedTools: config.allowedTools },
+          ...config.modelDescriptionReplacements === undefined ? {} : { modelDescriptionReplacements: config.modelDescriptionReplacements },
           ...config.expandTemplates ? { redact: (text: string) => binding.redact(text) } : {},
         }, disposers, () => isCurrent(record))
       })

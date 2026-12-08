@@ -1,0 +1,108 @@
+# Local macOS Desktop composition. Keep the Standard identity for saved sessions.
+- id: preset-standard
+  config:
+    id: standard
+    order: 1
+    plugins:
+      - id: persona
+        name: '@deepseek-ai/dsh-persona'
+        config:
+          prefix: You are a personal assistant powered by the {{model}} model.
+      - id: agent-instructions
+        name: '@deepseek-ai/dsh-agent-instructions'
+        config:
+          maxBytes: 65536
+      - id: time-context
+        name: '@deepseek-ai/dsh-time-context'
+      - id: tool-bash
+        name: '@deepseek-ai/dsh-tool-bash'
+      - id: tool-fs
+        name: '@deepseek-ai/dsh-tool-fs'
+        config:
+          applyPatch: false
+      - id: tool-fs-search
+        name: '@deepseek-ai/dsh-tool-fs-search'
+        config:
+          sampleOverCapGlobResults: false
+      - id: tool-web
+        name: '@deepseek-ai/dsh-tool-web'
+        config:
+          fetch: true
+          searchTimeoutMs: 60000
+      - id: tool-ask-user
+        name: '@deepseek-ai/dsh-tool-ask-user'
+      - id: compaction
+        name: cordis:group
+        group: true
+        isolate:
+          compaction: true
+          toolResultPruner: true
+        config:
+          - id: compaction-basic
+            name: '@deepseek-ai/dsh-compaction-basic'
+          - id: command-compact
+            name: '@deepseek-ai/dsh-command-compact'
+          - id: tool-result-pruner
+            name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+            config:
+              thresholdChars: 8192
+              headChars: 4096
+              tailChars: 1024
+
+- id: preset-ptc
+  disabled: true
+- id: preset-minimal
+  disabled: true
+- id: preset-cordis
+  disabled: true
+- id: ui-agent-preset
+  disabled: true
+- id: tool-agent-team
+  disabled: true
+
+- id: schedule
+  disabled: true
+- id: ui-schedule
+  disabled: true
+- id: ui-goal
+  disabled: true
+
+- id: office-kit
+  disabled: true
+- id: skill-office
+  disabled: true
+- id: workspace-dependencies
+  disabled: true
+
+- id: desktop-product-telemetry
+  disabled: true
+- id: product-analytics
+  disabled: true
+- id: ui-message-feedback
+  disabled: true
+
+- id: ui-settings-account
+  config:
+    step: !!js "process.env.DSH_DESKTOP_PRIVATE_ROOT ? 'done' : 'welcome'"
+
+- insert:
+    - id: browser-use
+      name: '@deepseek-ai/dsh-browser-use'
+      disabled: !!js '!process.env.DSH_DESKTOP_PRIVATE_ROOT'
+    - id: browser-use-playwright
+      name: '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp'
+      disabled: !!js '!process.env.DSH_DESKTOP_PRIVATE_ROOT'
+      config:
+        mode: launch
+        headless: false
+        executablePath: '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
+    - id: cua-provider-registry
+      name: '@deepseek-ai/dsh-computer-use'
+      disabled: !!js '!process.env.DSH_DESKTOP_PRIVATE_ROOT'
+    - id: cua
+      name: '@deepseek-ai/dsh-experimental-cua-macos'
+      disabled: !!js "process.platform !== 'darwin' || !process.env.DSH_DESKTOP_PRIVATE_ROOT"
+      config:
+        agentPreset: standard
+        startOnDemand: true
+        runtimeDirectory: !!js process.env.DSH_DESKTOP_PRIVATE_ROOT

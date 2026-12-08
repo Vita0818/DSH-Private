@@ -123,6 +123,12 @@ Source: [`packages/experimental/action-cards/src/index.ts`](../../packages/exper
 Persist complete raw configs and apply them through the normal Loader path.
 
 ```ts cordis-catalog
+/** Retain selected profile overrides alongside the active profile's ordinary writes.
+ * @param filename - JSON file that stores the retained configuration rows.
+ * @param ids - Profile patch entry IDs to retain across launches.
+ */
+retainEntries(filename: string, ids: readonly string[]): void
+
 /** Addressable profile rows; nested Includes have independent configuration ownership.
  * @returns Active entries with unique profile patch ids.
  */

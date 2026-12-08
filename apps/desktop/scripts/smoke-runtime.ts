@@ -26,8 +26,7 @@ export function assertOfficeSkillsLoadable(results: ReadonlyArray<{ readonly nam
 }
 
 /**
- * Check CLI package operations, Host startup, its frontend, external plugins, packaged Office skill loading,
- * and real Office rendering, conversion, and recalculation.
+ * Check CLI package operations, Host startup, the frontend, external plugins, and the target's Office capabilities.
  * @param root - Materialized dsh resources.
  * @param node - Prepared target Electron executable.
  * @param runtime - Verified resource descriptor.
@@ -40,6 +39,7 @@ export async function smokeDesktopRuntime(
 ): Promise<void> {
   const home = mkdtempSync(join(tmpdir(), 'dsh-desktop-smoke-'))
   const profile = join(home, 'profiles', 'desktop')
+  const hasOffice = runtime.platform !== 'darwin'
   const hostEnvironment = {
     ...Object.fromEntries(Object.entries(environment).filter(([name]) => !/^(?:npm|pnpm|corepack)_/iu.test(name))),
     DSH_HOME: home, HOME: home, USERPROFILE: home,
@@ -47,6 +47,7 @@ export async function smokeDesktopRuntime(
     APPDATA: home, LOCALAPPDATA: home,
     npm_config_userconfig: join(home, 'npmrc'), npm_config_globalconfig: join(home, 'npmrc'),
     npm_config_store_dir: join(home, 'store'), npm_config_enable_global_virtual_store: 'false',
+    ...hasOffice ? {} : { DSH_DESKTOP_PRIVATE_ROOT: home },
   }
   const host = new DesktopHostProcess(node, root, profile, undefined, hostEnvironment,
     undefined, join(resourcesRuntime, 'primary-runtime'),
@@ -84,12 +85,15 @@ export function apply(ctx) {
     await runCli(['remove', installedName])
     if (existsSync(installedEntry)) throw new Error('desktop runtime: CLI did not remove the local plugin')
     console.log('desktop runtime: CLI offline plugin installation and removal passed')
-    const primary = join(resourcesRuntime, 'primary-runtime')
-    const dependencies = workspaceDependencyPaths(primary, await readPrimaryRuntime(primary))
-    await promisify(execFile)(dependencies.python, ['-I', '-B',
-      fileURLToPath(new URL('../tests/fixtures/office-conversion-inputs.py', import.meta.url)), home],
-    { env: environment, timeout: 120_000, windowsHide: true })
-    const inputs = ['docx', 'xlsx', 'pptx'].map(extension => ({ extension,
+    const officeExtensions = hasOffice ? ['docx', 'xlsx', 'pptx'] : []
+    if (hasOffice) {
+      const primary = join(resourcesRuntime, 'primary-runtime')
+      const dependencies = workspaceDependencyPaths(primary, await readPrimaryRuntime(primary))
+      await promisify(execFile)(dependencies.python, ['-I', '-B',
+        fileURLToPath(new URL('../tests/fixtures/office-conversion-inputs.py', import.meta.url)), home],
+      { env: environment, timeout: 120_000, windowsHide: true })
+    }
+    const inputs = officeExtensions.map(extension => ({ extension,
       bytes: readFileSync(join(home, `input.${extension}`)).toString('base64') }))
     const cordis = runtime.sharedPackages.find(entry => entry.name === '@deepseek-ai/cordis')
     if (cordis === undefined) throw new Error('desktop runtime: missing shared Cordis package')
@@ -105,6 +109,23 @@ export function apply(ctx) {
   if (!(ctx instanceof Context)) throw new Error('desktop runtime: external plugin loaded another Cordis instance')
   ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/desktop-smoke',
     handler(_request, response) { response.end('plugin route ready') } }))
+  if (${!hasOffice}) {
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/desktop-smoke-operation-tools',
+      async handler(_request, response) {
+        try {
+          const agent = await ctx.agents.create({
+            sessionId: 'desktop-operation-smoke',
+            meta: { cwd: ${JSON.stringify(home)} },
+            setup: scope => ctx.agentPresets.mount(scope).then(() => undefined),
+          })
+          try { response.end(JSON.stringify(ctx.tools.schemas(agent.agent).map(tool => tool.name))) }
+          finally { await agent.dispose() }
+        } catch (error) {
+          response.statusCode = 500
+          response.end(inspect(error, { depth: 5 }))
+        }
+      } }))
+  }
   ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/desktop-smoke-install',
     async handler(_request, response) {
       try {
@@ -171,7 +192,8 @@ export function apply(ctx) {
   }
 }
 `)
-    writeFileSync(join(plugin, 'bundle.yml'), '- insert:\n    - id: desktop-runtime-smoke-plugin\n      name: desktop-runtime-smoke-plugin\n      inject: [webServer, officeKit, pluginManager, skills]\n')
+    const services = ['webServer', 'pluginManager', 'skills', ...hasOffice ? ['officeKit'] : ['agentPresets', 'agents', 'tools']]
+    writeFileSync(join(plugin, 'bundle.yml'), `- insert:\n    - id: desktop-runtime-smoke-plugin\n      name: desktop-runtime-smoke-plugin\n      inject: [${services.join(', ')}]\n`)
     cpSync(plugin, join(profile, 'node_modules', pluginName), { recursive: true })
     const manifest = JSON.parse(readFileSync(join(profile, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>
@@ -193,6 +215,14 @@ export function apply(ctx) {
     }
     const pluginResponse = await fetch(new URL('/desktop-smoke', ready.url), { headers: { cookie } })
     if (await pluginResponse.text() !== 'plugin route ready') throw new Error('desktop runtime: plugin HTTP route failed')
+    if (!hasOffice) {
+      const tools = await fetch(new URL('/desktop-smoke-operation-tools', ready.url), { headers: { cookie } })
+      if (!tools.ok) throw new Error(`desktop runtime: macOS tool discovery failed: ${await tools.text()}`)
+      const names = await tools.json() as string[]
+      if (!names.includes('browser_start') || !names.includes('cua')) {
+        throw new Error('desktop runtime: the private macOS preset is missing browser or computer use')
+      }
+    }
     const installation = await fetch(new URL('/desktop-smoke-install', ready.url), {
       headers: { cookie }, signal: AbortSignal.timeout(120_000),
     })
@@ -204,8 +234,12 @@ export function apply(ctx) {
     const skills = await fetch(new URL('/desktop-smoke-skills', ready.url), { headers: { cookie }, signal: AbortSignal.timeout(120_000) })
     if (!skills.ok) throw new Error(`desktop runtime: Office skill loading failed: ${await skills.text()}`)
     const loadedSkills = await skills.json() as { name: string; bytes: number }[]
-    assertOfficeSkillsLoadable(loadedSkills)
-    console.log('desktop runtime: packaged Office skills listed and loaded')
+    if (hasOffice) {
+      assertOfficeSkillsLoadable(loadedSkills)
+      console.log('desktop runtime: packaged Office skills listed and loaded')
+    } else if (loadedSkills.some(skill => skill.bytes > 0)) {
+      throw new Error(`desktop runtime: macOS exposes Office skills: ${JSON.stringify(loadedSkills)}`)
+    }
     for (const { extension } of inputs) {
       const converted = await fetch(new URL(`/desktop-smoke-office/${extension}`, ready.url), {
         headers: { cookie }, signal: AbortSignal.timeout(120_000),
@@ -229,7 +263,7 @@ export function apply(ctx) {
         throw new Error(`desktop runtime: invalid ${extension} Office operation output: ${JSON.stringify(result)}`)
       }
     }
-    console.log('desktop runtime: DOCX, XLSX, PPTX to PDF, image rendering, conversion, and recalculation passed')
+    if (hasOffice) console.log('desktop runtime: DOCX, XLSX, PPTX to PDF, image rendering, conversion, and recalculation passed')
   } finally {
     clearTimeout(timer)
     try { await host.stop() } finally {

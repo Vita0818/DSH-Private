@@ -1,6 +1,6 @@
 /** Profile-owned configuration edits, serialized with Loader hot reload. */
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, readFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { Context, FiberState, Service } from '@deepseek-ai/cordis'
 import { entryListSchema, type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
@@ -22,9 +22,25 @@ function flatten(rows: EntryOptions[]): EntryOptions[] {
   return rows.flatMap(row => [row, ...row.group && Array.isArray(row.config) ? flatten(row.config as EntryOptions[]) : []])
 }
 
+interface StoredConfig {
+  id: string
+  config: Record<string, unknown>
+}
+
+function retainedConfigs(rows: readonly PatchOptions[], ids: ReadonlySet<string>): Map<string, StoredConfig> {
+  const selected = new Map<string, StoredConfig>()
+  for (const row of rows) {
+    if (row == null || row.insert !== undefined || typeof row.id !== 'string' || !ids.has(row.id) || row.config === undefined) continue
+    if (row.config === null || typeof row.config !== 'object' || Array.isArray(row.config)) throw new Error('Retained configuration must be an object')
+    selected.set(row.id, { id: row.id, config: row.config as Record<string, unknown> })
+  }
+  return selected
+}
+
 /** Persist complete raw configs and apply them through the normal Loader path. */
 export class ConfigEditor extends Service {
   static inject = ['loader', 'profileContext']
+  private retention?: { filename: string; ids: ReadonlySet<string> }
 
   constructor(private readonly ownerContext: Context) {
     super(ownerContext, 'configEditor')
@@ -32,6 +48,44 @@ export class ConfigEditor extends Service {
 
   /** The profile patch edited by this service. */
   get documentPath(): string { return this.ownerContext.profileContext.patchPath }
+
+  /** Retain selected profile overrides alongside the active profile's ordinary writes.
+   * @param filename - JSON file that stores the retained configuration rows.
+   * @param ids - Profile patch entry IDs to retain across launches.
+   */
+  retainEntries(filename: string, ids: readonly string[]): void {
+    if (this.retention !== undefined) throw new Error('Configuration retention is already configured')
+    this.retention = { filename, ids: new Set(ids) }
+  }
+
+  private async commitRetainedEntry(
+    id: string, retention: NonNullable<ConfigEditor['retention']>, before: string, after: readonly PatchOptions[],
+    commit: (save?: () => Promise<void>) => Promise<void>,
+  ): Promise<void> {
+    const { filename, ids } = retention
+    const previous = retainedConfigs(yaml.load(before, { schema: entryListSchema }) as PatchOptions[], ids)
+    const revised = retainedConfigs(after, ids).get(id)
+    await mkdir(dirname(filename), { recursive: true, mode: 0o700 })
+    await withFileLock(filename, async () => {
+      let stored = previous
+      let text: string | undefined
+      try { text = await readFile(filename, 'utf8') }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
+      if (text !== undefined) {
+        let rows: unknown
+        try { rows = JSON.parse(text) }
+        catch { throw new Error('Retained configuration is not valid JSON') }
+        if (!Array.isArray(rows)) throw new Error('Retained configuration must be a list')
+        stored = retainedConfigs(rows as PatchOptions[], ids)
+        if (!isDeepStrictEqual(stored.get(id), previous.get(id))) {
+          throw new Error(`Configuration for "${id}" changed in another Desktop instance`)
+        }
+      }
+      if (revised === undefined) stored.delete(id)
+      else stored.set(id, revised)
+      await commit(() => writeFileAtomic(filename, `${JSON.stringify([...stored.values()], null, 2)}\n`, { mode: 0o600 }))
+    })
+  }
 
   /** Addressable profile rows; nested Includes have independent configuration ownership.
    * @returns Active entries with unique profile patch ids.
@@ -133,19 +187,27 @@ export class ConfigEditor extends Service {
         } })
         const profile = this.ownerContext.profileContext
         const loaded = loadProfileDirectory('dsh', profile.dir, profile.installAnchor)
-        const patches = readProfilePatches('dsh', profile, { ...loaded, patches: yaml.load(String(document), { schema: entryListSchema }) as PatchOptions[] })
+        const text = String(document)
+        const edits = yaml.load(text, { schema: entryListSchema }) as PatchOptions[]
+        const patches = readProfilePatches('dsh', profile, { ...loaded, patches: edits })
         const effective = flatten(composeEntries([patches])).find(row => row.id === entry.options.id)
         if (!isDeepStrictEqual(effective?.config ?? {}, next)) {
           throw new Error(`Configuration for "${entry.options.id}" is overridden by a home patch or command-line overlay`)
         }
-        await writeFileAtomic(path, String(document), { mode: 0o600 })
-        try {
-          await reconcileProfilePatches(this.ownerContext.root, patches, 'dsh', [entry.options.id])
-        } catch (error) {
-          await writeFileAtomic(path, before, { mode: 0o600 })
-          await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'dsh')
-          throw error
+        const commit = async (save?: () => Promise<void>): Promise<void> => {
+          await writeFileAtomic(path, text, { mode: 0o600 })
+          try {
+            await reconcileProfilePatches(this.ownerContext.root, patches, 'dsh', [entry.options.id])
+            await save?.()
+          } catch (error) {
+            await writeFileAtomic(path, before, { mode: 0o600 })
+            await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'dsh')
+            throw error
+          }
         }
+        const retention = this.retention
+        if (retention?.ids.has(entry.options.id)) await this.commitRetainedEntry(entry.options.id, retention, before, edits, commit)
+        else await commit()
       })
     }
     const hmr = this.ownerContext.get('hmr')

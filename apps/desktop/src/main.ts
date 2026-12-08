@@ -71,6 +71,18 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
+import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
+import { createDesktopPrivateSession, privateDesktopHostEnvironment, startDesktopPrivateCleanup } from './private-session.ts'
+
+// The native helper appends a SHA-256 socket name to the run path.
+const privateSession = process.platform === 'darwin' ? createDesktopPrivateSession(resolveDshHome(), '/tmp') : undefined
+const privateCleanup = privateSession === undefined ? undefined : startDesktopPrivateCleanup(privateSession.root)
+if (privateSession !== undefined) {
+  app.setPath('userData', privateSession.userData)
+  app.setPath('sessionData', privateSession.userData)
+  app.setPath('temp', privateSession.temp)
+  app.setPath('crashDumps', privateSession.crashDumps)
+}
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
@@ -90,9 +102,8 @@ let backendReady = false
 /** Error-level console output of the primary window, attached to crash reports. */
 const rendererConsole = new RendererConsoleTail()
 
-// Platform-conventional logs directory (macOS ~/Library/Logs/<name>, otherwise under userData);
-// set before ready so the first fatal report already resolves under it.
-app.setAppLogsPath()
+// Set before ready so even the first fatal report stays in the current run's log directory.
+app.setAppLogsPath(privateSession?.logs)
 
 function currentDesktopLocale(): ReturnType<typeof resolveDesktopLocale> {
   return resolveDesktopLocale(windowsLanguage ?? app.getLocale())
@@ -107,7 +118,7 @@ const recovery = new DesktopFatalRecovery({
   show: options => dialog.showMessageBox(options),
   stop: () => { shuttingDown = true; return stopForRecovery() },
   disablePlugins: async () => {
-    const manager = new DesktopProjectManager(resolveDesktopPaths(), runtimeResources())
+    const manager = new DesktopProjectManager(resolveDesktopPaths(privateSession?.home), runtimeResources())
     const backupPath = await manager.disableAllPlugins()
     console.info('Desktop profile recovery completed:', { profilePatchBackup: backupPath ?? null, homePatch: 'unchanged' })
   },
@@ -384,7 +395,7 @@ async function main(): Promise<void> {
   const journalDirectory = process.env.DSH_DESKTOP_UPDATE_JOURNAL_DIR
   const updateJournal = journalDirectory === undefined ? undefined : new DesktopUpdateJournal(journalDirectory, app.getVersion())
   const resources = runtimeResources()
-  const paths = resolveDesktopPaths()
+  const paths = resolveDesktopPaths(privateSession?.home)
   const development = !app.isPackaged
   const primaryRuntime = development
     ? developmentPrimaryRuntime()
@@ -395,14 +406,18 @@ async function main(): Promise<void> {
   const loginShellRead = new AbortController()
   // The probe runs in its own process group, which outlives Desktop unless the read is aborted.
   app.on('will-quit', () => { loginShellRead.abort() })
-  const loginShell = readDesktopLoginShellEnvironment(process.env, resolveDesktopLoginShellConfig(process.env), {
+  const launchEnvironment = privateSession === undefined ? process.env : privateDesktopHostEnvironment(process.env, privateSession)
+  const loginShell = readDesktopLoginShellEnvironment(launchEnvironment, resolveDesktopLoginShellConfig(process.env), {
     signal: loginShellRead.signal,
   }).then((result) => {
     for (const failure of result.failures) console.warn(`desktop login shell: ${failure.shell} failed (${failure.reason})`)
     return result.environment
   })
-  let hostEnvironment: NodeJS.ProcessEnv = process.env
-  const prepareHostEnvironment = async (): Promise<void> => { hostEnvironment = await loginShell }
+  let hostEnvironment: NodeJS.ProcessEnv = launchEnvironment
+  const prepareHostEnvironment = async (): Promise<void> => {
+    const inherited = await loginShell
+    hostEnvironment = privateSession === undefined ? inherited : privateDesktopHostEnvironment(inherited, privateSession)
+  }
   let quitting = false
   let startup: Promise<void> | undefined
   let workspaceRecovery: Promise<void> | undefined
@@ -1310,28 +1325,19 @@ async function main(): Promise<void> {
     })
   }
 
-  const hideMainWindow = (window: BrowserWindow): void => {
-    if (process.platform === 'darwin' && window.isFullScreen()) {
-      // Hiding a fullscreen window leaves an empty black space; leave fullscreen first.
-      window.once('leave-full-screen', () => { if (!window.isDestroyed()) window.hide() })
-      window.setFullScreen(false)
-    } else {
-      window.hide()
-    }
-  }
   const createMainWindow = (): BrowserWindow => {
     const window = createWindow(appPreload, false, true)
     mainWindow = window
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)
     window.on('focus', automaticCheck)
-    // Closing hides: the page and the Host keep running, and the next show resumes the same document.
     window.on('close', (event) => {
       if (quitting || shellInstallerOwnsQuit || sessionEnding) return
       event.preventDefault()
       if (updateDialog.isOpen) { updateDialog.focus(); return }
+      if (privateSession !== undefined) { app.quit(); return }
       const hide = (): void => {
-        if (!quitting && !shellInstallerOwnsQuit && !sessionEnding && !window.isDestroyed()) hideMainWindow(window)
+        if (!quitting && !shellInstallerOwnsQuit && !sessionEnding && !window.isDestroyed()) window.hide()
       }
       if (backgroundNotice === undefined) hide()
       else backgroundNotice.close(hide)
@@ -1442,10 +1448,7 @@ async function main(): Promise<void> {
       window.once('closed', () => {
         if (welcomeWindow === window) welcomeWindow = undefined
         if (enteredWorkspace || recovery.active) return
-        // Nothing runs before the workspace opens. macOS keeps the Dock convention and drops the
-        // unused main window so the next activation rebuilds the welcome; elsewhere the close quits.
-        if (process.platform === 'darwin') mainWindow?.destroy()
-        else app.quit()
+        app.quit()
       })
       if (isQuitting() || recovery.active || enteredWorkspace) window.close()
       else mainWindow?.hide()
@@ -1461,7 +1464,7 @@ async function main(): Promise<void> {
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
-    if (!enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
+    if (privateSession === undefined && !enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
       // A later login must retain its own activation policy instead of replaying startup focus.
       raiseAfterUpdate = false
       await showWelcome()
@@ -1494,9 +1497,7 @@ async function main(): Promise<void> {
   app.on('activate', (_event, hasVisibleWindows) => {
     if (!hasVisibleWindows) focusPrimaryWindow()
   })
-  app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit()
-  })
+  app.on('window-all-closed', () => { app.quit() })
   if (process.platform !== 'win32') powerMonitor.on('shutdown', () => { sessionEnding = true })
   const finishQuit = (): void => {
     quitting = true
@@ -1603,7 +1604,7 @@ async function main(): Promise<void> {
 
 const ownsDesktopInstance = claimDesktopSingleInstance(app, () => { focusPrimaryWindow() })
 
-if (ownsDesktopInstance) void app.whenReady().then(main).catch(async (error: unknown) => {
+if (ownsDesktopInstance) void Promise.all([app.whenReady(), privateCleanup]).then(main).catch(async (error: unknown) => {
   const message = error instanceof Error ? error.message : String(error)
   console.error(error)
   const diagnosticFile = process.env.DSH_DESKTOP_DIAGNOSTIC_FILE
@@ -1617,3 +1618,4 @@ if (ownsDesktopInstance) void app.whenReady().then(main).catch(async (error: unk
   await stopOperationReports()
   app.exit(1)
 })
+else void privateCleanup?.catch((error: unknown) => { console.error(error) })

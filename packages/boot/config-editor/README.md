@@ -65,6 +65,7 @@ Consumers that change request prefixes determine cache effects.
 <a id="known-limitations-and-deferred-work"></a>
 
 - Edits target the active profile patch. Home patches and command-line overlays are read for precedence but are not write targets.
+- The launcher can retain chosen entry overrides in a second local file. A successful edit commits both the active profile and the retained override.
 - A complete config override preserves ordinary fields but pins their current raw values at the profile layer.
 - Only uniquely addressed entries owned by the profile’s root Include are editable.
 

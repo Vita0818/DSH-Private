@@ -23,7 +23,7 @@ import { ApplicationIcon, AppResult, NativeScreenshotResult, Request, SystemPoin
 import { CuaConfigFields } from './config.ts'
 import { CuaCoordinates } from './coordinates.ts'
 import { observeNativeWindows } from './native-observation.ts'
-import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
+import { createScope, type Scope, type ScopeKey } from '@deepseek-ai/dsh-scope'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import type { PromptSection } from '@deepseek-ai/dsh-system-prompt'
 import type { ToolDefinition, ToolExecution } from '@deepseek-ai/dsh-tools'
@@ -41,6 +41,8 @@ export interface CuaConfig {
   requireSystemPointerApproval: boolean
   /** Register tools for Agents using this preset; defaults to ptc. False enables global registration. */
   agentPreset: string | false
+  /** Expose the full tool and guidance after the conversation calls `cua_start`. */
+  startOnDemand: boolean
   /** Legacy grants imported once into profile-scoped storage; later edits are ignored. */
   allowedApps: Array<Omit<CuaApplicationGrant, 'id'> & {
     /** Unbranded digest at the profile configuration boundary; admitted by the Config schema. */
@@ -170,6 +172,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
   })
   const clients = new Map<Agent, NativeClient>()
   const lifetime = new AbortController()
+  const started = new WeakSet<ScopeKey>()
   const pending = new Map<Promise<unknown>, Agent>()
   const ownerCleanups = new Map<Agent, {
     close: () => Promise<void>
@@ -363,7 +366,8 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
     }
     const prompt: PromptSection = {
       name: 'computer-use:dsh-cua', order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'),
-      text: () => {
+      text: ({ scope }) => {
+        if (config.startOnDemand && (scope === undefined || !started.has(scope))) return ''
         const runtime = ctx.get('ptcRuntime')
         return !runtime?.retainsState ? guidance : `${guidance}
 
@@ -376,8 +380,24 @@ var cua = connectCua(() => tools.cua, text => console.log(text));
       },
     }
     const register = (scope: Context): void => {
-      scope.tools.register(tool)
+      scope.tools.register(tool, config.startOnDemand ? { when: ({ agent }) => started.has(agent) } : {})
       scope.systemPrompt.section(prompt)
+      if (config.startOnDemand) {
+        scope.tools.register({
+          name: 'cua_start',
+          description: 'Enable native desktop controls for this conversation. Call this to inspect or operate desktop apps. The cua tool and its instructions appear on the next step.',
+          parameters: { type: 'object', properties: {}, additionalProperties: false },
+          output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+          execute(_args, execution) {
+            execution.signal.throwIfAborted()
+            lifetime.signal.throwIfAborted()
+            const agent = executionAgent(execution)
+            if (ctx.agents.get(agent.id) !== agent) throw new NativeError('NATIVE_CLOSED', 'Computer use requires a live conversation')
+            started.add(agent)
+            return Promise.resolve('Native desktop controls are ready. Use cua to inspect or operate desktop apps.')
+          },
+        })
+      }
     }
     if (config.agentPreset === false) register(ctx)
     else {

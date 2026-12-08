@@ -55,6 +55,15 @@ describe('official browser-brand plugin', () => {
     expect(subject.slots.entries('conversation.hero.frame')).toHaveLength(1)
   })
 
+  it('uses the original sidebar mark and name in local macOS desktop builds', async () => {
+    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'local')
+    vi.spyOn(document.documentElement, 'dataset', 'get').mockReturnValue({ platform: 'darwin' })
+    const subject = await bench()
+    await subject.ctx.plugin({ inject: [...inject], apply }).await()
+    expect(subject.slots.entries('sidebar.brand.mark')).toHaveLength(1)
+    expect(subject.slots.entries('sidebar.brand.name')).toHaveLength(1)
+  })
+
   it('fills declarations before or after apply and removes every occupant on teardown', async () => {
     vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'official')
     const before = await bench()

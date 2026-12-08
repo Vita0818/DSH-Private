@@ -5,6 +5,7 @@ import Schema from '@deepseek-ai/schemastery'
 export const CuaConfigFields = {
   requireSystemPointerApproval: Schema.boolean().default(true),
   agentPreset: Schema.union([Schema.string().min(1), Schema.const(false)]).default('ptc'),
+  startOnDemand: Schema.boolean().default(false),
   allowedApps: Schema.array(Schema.object({
     id: Schema.string().pattern(/^[a-f0-9]{64}$/).required(),
     name: Schema.string().required(), executablePath: Schema.string().min(1),

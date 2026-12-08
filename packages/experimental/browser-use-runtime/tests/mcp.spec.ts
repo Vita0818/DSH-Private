@@ -26,7 +26,7 @@ import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import Projections from '@deepseek-ai/dsh-session-projection'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import { bindScopeParent } from '@deepseek-ai/dsh-scope'
-import { BrowserMcpConfig, mountSessionMcp, validateBrowserMcpConfig } from '../src/mcp.ts'
+import { BrowserMcpConfig, mountSessionMcp, validateBrowserMcpConfig, type SessionMcpOptions } from '../src/mcp.ts'
 
 const fixture = fileURLToPath(new URL('./mcp-fixture.mjs', import.meta.url))
 const roots: string[] = []
@@ -80,7 +80,10 @@ class PresentationRuntime extends PtcRuntime {
   run(): Promise<never> { return Promise.reject(new Error('Unexpected PTC execution in a presentation test')) }
 }
 
-async function load(exclusive = false, mode?: string, toolCallTimeoutMs?: number, toolOrder?: string[]) {
+async function load(
+  exclusive = false, mode?: string, toolCallTimeoutMs?: number, toolOrder?: string[],
+  startup?: Pick<SessionMcpOptions, 'startOnDemand' | 'allowedTools' | 'modelDescriptionReplacements'>,
+) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-browser-mcp-'))
   roots.push(root)
   const model = new FixtureModel()
@@ -90,7 +93,12 @@ async function load(exclusive = false, mode?: string, toolCallTimeoutMs?: number
     ['fs', LocalFileSystem], ['workingDirectory', WorkingDirectory],
     ['model', { inject: ['llm'], apply(ctx: Context) { ctx.effect(() => ctx.llm.registerAdapter(['fixture'], model)) } }],
     ['browser', { inject: ['browserUse', 'agents', 'tools', 'systemPrompt', 'workingDirectory'], apply(ctx: Context) {
-      mountSessionMcp(ctx, { name: 'browser-fixture', exclusive, command: process.execPath, args: [fixture, root, ...mode === undefined ? [] : [mode]], ...toolCallTimeoutMs === undefined ? {} : { toolCallTimeoutMs, env: {} } })
+      mountSessionMcp(ctx, {
+        name: 'browser-fixture', exclusive, command: process.execPath,
+        args: [fixture, root, ...mode === undefined ? [] : [mode]],
+        ...toolCallTimeoutMs === undefined ? {} : { toolCallTimeoutMs, env: {} },
+        ...startup,
+      })
     } }],
   ])
   const configPath = join(root, 'cordis.yml')
@@ -183,6 +191,40 @@ it('waits for SystemPrompt and ToolRuntime before reserving the provider', async
 })
 
 describe('Session MCP Loader composition', () => {
+  it('starts a private browser on demand and closes its process with the owning Session', async () => {
+    const { ctx, root } = await load(false, undefined, 5000, undefined, {
+      startOnDemand: true, allowedTools: ['visit'],
+      modelDescriptionReplacements: { 'Visit the fixture page.': 'Visit a page.', 'Name for the visit.': 'Visit name.' },
+    })
+    const owner = await ctx.agents.create({ sessionId: SessionId('on-demand'), meta: { cwd: root } })
+    const idle = await ctx.agents.create({ sessionId: SessionId('without-browser'), meta: { cwd: root } })
+    await expect(readFile(join(root, 'events.ndjson'))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(ctx.tools.schemas(owner.agent).map(tool => tool.name)).toContain('browser_start')
+    expect(ctx.tools.get(TOOL, owner.agent)).toBeUndefined()
+
+    const started = await execute(ctx, owner.agent, 'browser_start')
+    expect(started.isError, JSON.stringify(started.content)).toBe(false)
+    expect(started.value).toContain('Refresh the snapshot after page changes.')
+    expect(ctx.tools.schemas(owner.agent).find(tool => tool.name === TOOL)).toMatchObject({
+      description: 'Visit a page.',
+      parameters: {
+        properties: { label: { type: 'string', description: 'Visit name.', default: 'Name for the visit.' } },
+        required: ['label'], additionalProperties: false,
+      },
+    })
+    expect(ctx.tools.get(TOOL, idle.agent)).toBeUndefined()
+    expect(ctx.tools.schemas(owner.agent).map(tool => tool.name)).not.toContain('mcp__browser-fixture__disconnect')
+    expect((await execute(ctx, owner.agent, 'mcp__browser-fixture__disconnect')).isError).toBe(true)
+    const visit = await execute(ctx, owner.agent)
+    expect(visit.isError).toBe(false)
+    const visited = (await events(root)).find(event => event.event === 'call' && event.name === 'visit')
+    expect(visited).toBeDefined()
+
+    await owner.dispose()
+    expect(await events(root)).toContainEqual({ event: 'exit', pid: visited!.pid })
+    await idle.dispose()
+  })
+
   it('discovers schemas before the first model request and retains distinct state across turns', async () => {
     const { ctx, root, model, browser } = await load(false, undefined, 5000, [TOOL, '<unlisted-tools>'])
     const first = await ctx.agents.create({ sessionId: SessionId('first'), meta: { cwd: root }, agentOptions: { provider: 'fixture', model: 'fixture' } })
@@ -191,7 +233,13 @@ describe('Session MCP Loader composition', () => {
     first.agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Visit the fixture.' }], source: { kind: 'user' } }))
     await first.agent.whenIdle()
     expect(model.requests).toHaveLength(2)
-    expect(model.requests[0]?.tools?.find(tool => tool.name === TOOL)).toMatchObject({ description: 'Visit the fixture page.', parameters: { required: ['label'], additionalProperties: false } })
+    expect(model.requests[0]?.tools?.find(tool => tool.name === TOOL)).toMatchObject({
+      description: 'Visit the fixture page.',
+      parameters: {
+        properties: { label: { description: 'Name for the visit.' } },
+        required: ['label'], additionalProperties: false,
+      },
+    })
     expect(JSON.stringify(first.agent.session.snapshotEvents())).toContain('Visit 1: fixture')
     expect((await execute(ctx, first.agent)).content).toEqual([{ type: 'text', text: 'Visit 2: direct' }])
     first.agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Visit once more.' }], source: { kind: 'user' } }))

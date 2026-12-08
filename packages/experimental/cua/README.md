@@ -122,7 +122,7 @@ The detail page reads the effective default (`selectedDefault ?? default`) from 
 
 #### What the model sees
 
-Platform providers mount the shared `cua` tool and supply operating instructions. Calls and observations use the same app/window interface and enter normal Session history. Platform guidance is documented by the [macOS provider](../cua-macos/README.md#model-experience).
+Platform providers mount the shared `cua` tool and supply operating instructions. With `startOnDemand` enabled, a conversation receives only `cua_start` until its first successful activation. The tool schema and operating instructions enter the next model request. Calls and observations use the same app/window interface and enter normal Session history. Platform guidance is documented by the [macOS provider](../cua-macos/README.md#model-experience).
 
 #### Token effect
 

@@ -65,6 +65,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - 编辑写入当前 profile patch。Home patch 和命令行 overlay 参与优先级解析，但不作为写入目标。
+- 启动器可以把指定条目的覆盖配置另存到本地文件。编辑成功后，当前 profile 和保留的覆盖配置均已写入。
 - 完整配置覆盖保留普通字段，但会在 profile 层固定其当前原始值。
 - 仅可编辑 profile 根 Include 拥有且可唯一定位的条目。
 

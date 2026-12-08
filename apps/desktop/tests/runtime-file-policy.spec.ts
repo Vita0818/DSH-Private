@@ -153,6 +153,13 @@ it.each([
   }
 })
 
+it('omits Office engines from the macOS Desktop bundle', () => {
+  const mac = { platform: 'darwin', arch: 'arm64' } as const
+  expect(desktopRuntimeFileExclusion('@deepseek-ai/libreoffice-kit-darwin-arm64', mac, 'darwin-arm64')).toBeDefined()
+  expect(desktopRuntimeFileExclusion('@deepseek-ai/libreoffice-kit-wasm', mac, 'darwin-arm64')).toBeDefined()
+  expect(desktopRuntimeFileExclusion('@deepseek-ai/libreoffice-kit/package.json', mac, 'darwin-arm64')).toBeUndefined()
+})
+
 it.each([
   ['linux', 'x64', 'linux-x64'],
   ['linux', 'arm64', 'wasm'],

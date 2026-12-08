@@ -34,7 +34,7 @@ const clientVersionDefine = { 'process.env.DSH_CLIENT_VERSION': JSON.stringify(c
 
 export default defineConfig([
   {
-    entry: ['lib/types/operation-report-worker.js'],
+    entry: ['lib/types/operation-report-worker.js', 'lib/types/private-session-cleanup.js'],
     plugins: [packagedImportsPlugin({ packages: new Set(), nodeBuiltins: true })],
     outDir: 'lib', format: ['esm'], platform: 'node', target: 'es2024',
     fixedExtension: false, dts: false, clean: false, codeSplitting: false,

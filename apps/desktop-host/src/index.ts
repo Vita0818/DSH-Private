@@ -2,6 +2,8 @@
 
 import { delimiter, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import type { PluginOperationRunId } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
 import { formatFatalDiagnostic } from './fatal-diagnostic.ts'
 import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
@@ -9,12 +11,17 @@ import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-deepseek-account'
+import type {} from '@deepseek-ai/dsh-config-editor'
 import { localDragResource } from './file-drag.ts'
 
 import { installDesktopUpdateTaskControl } from './update-tasks.ts'
 import { installDesktopQuitInspection } from './quit-inspection.ts'
 import { installPlatformSessionPublisher } from './platform-session.ts'
 import { installOperationDiagnostics } from './operation-diagnostics.ts'
+import { installCompactDesktopPrompt } from './compact-prompt.ts'
+import { DesktopModelCredentials, desktopModelStorage } from './model-credentials.ts'
+
+export default DesktopModelCredentials
 
 async function main(): Promise<void> {
   const runId = randomUUID() as PluginOperationRunId
@@ -23,14 +30,30 @@ async function main(): Promise<void> {
   const projectDir = process.argv[3] as string
   // Set before the launch-environment snapshot and profile evaluation; empty means the payload sits beside the runtime directory.
   process.env.DSH_PRIMARY_RUNTIME = process.argv[4] || join(runtimeDir, '..', 'runtime', 'primary-runtime')
-  const installAnchor = join(runtimeDir, 'node_modules', '@deepseek-ai', 'dsh', 'package.json')
+  // Desktop-owned providers are dependencies of this Host alongside the CLI.
+  const installAnchor = join(runtimeDir, 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'package.json')
   const profile = loadProfileDirectory('dsh', projectDir, installAnchor)
   reportSkippedBundles('dsh', profile)
+  const storage = process.platform === 'darwin' ? desktopModelStorage() : undefined
+  const patchFiles = process.platform === 'darwin'
+    ? [fileURLToPath(new URL('../macos-profile.patch.yml', import.meta.url))]
+    : []
+  if (storage !== undefined) {
+    const patch = join(projectDir, 'desktop-credentials.patch.yml')
+    await writeFile(patch, `- id: credentials
+  disabled: true
+- insert:
+    - id: desktop-model-credentials
+      name: '@deepseek-ai/dsh-desktop-host'
+      required: true
+`, { mode: 0o600 })
+    patchFiles.push(patch)
+  }
   const application = runProfile({
     environment: loadLayeredEnv('dsh'),
     profile: 'desktop',
     resolvedProfile: { profile, installAnchor },
-    patchFiles: [],
+    patchFiles,
     args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
     ...(process.argv[5] === undefined ? {} : {
       packageManager: {
@@ -126,6 +149,8 @@ async function main(): Promise<void> {
   })
   process.once('disconnect', () => { void stop() })
   const { ctx } = await application
+  if (storage !== undefined) ctx.configEditor.retainEntries(join(storage.directory, 'models.json'), storage.ids)
+  if (process.platform === 'darwin' && process.env.DSH_DESKTOP_PRIVATE_ROOT) installCompactDesktopPrompt(ctx)
   installOperationDiagnostics(ctx, record => send({ type: 'plugin-operation', record }), 32, runId)
   control.updateTasks = installDesktopUpdateTaskControl(ctx)
   control.quitInspection = installDesktopQuitInspection(ctx)

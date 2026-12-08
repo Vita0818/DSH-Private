@@ -15,6 +15,7 @@ import { en, zh } from '../src/locale.ts'
 import { DesktopUpdatePreparationError } from '../src/update-error.ts'
 import { writeCrashReport } from '../src/crash-report.ts'
 import { runOperationReportJob } from '../src/operation-report-job.ts'
+import type { DesktopPrivateSession } from '../src/private-session.ts'
 
 type InvokeEvent = { sender?: unknown; senderFrame: { url: string } }
 type InvokeHandler = (event: InvokeEvent, ...args: unknown[]) => unknown
@@ -27,6 +28,19 @@ vi.mock('../src/web-document.ts', () => ({
   removeLegacyHostCookies: harness.removeLegacyHostCookies,
 }))
 vi.mock('../src/operation-report-job.ts', () => ({ runOperationReportJob: vi.fn(async () => ({ appended: false, timedOut: false, cancelled: false })) }))
+vi.mock('../src/private-session.ts', () => ({
+  createDesktopPrivateSession: (): DesktopPrivateSession => {
+    const root = join(harness.app.getPath('userData'), 'private')
+    return {
+      root, home: join(root, 'dsh'), connections: join(root, 'desktop-connections'), userData: join(root, 'electron'), logs: join(root, 'logs'),
+      temp: join(root, 'tmp'), crashDumps: join(root, 'crashes'), agents: join(root, 'agents'),
+    }
+  },
+  startDesktopPrivateCleanup: async () => {},
+  privateDesktopHostEnvironment: (base: NodeJS.ProcessEnv, scope: DesktopPrivateSession) => ({
+    ...base, DSH_HOME: scope.home, DSH_TELEMETRY_DISABLED: '1',
+  }),
+}))
 // Report persistence has its own unit tests; here it resolves within microtasks so the fatal
 // dialog never outlives the test that triggered it.
 vi.mock('../src/crash-report.ts', async importOriginal => ({
@@ -184,6 +198,7 @@ const harness = await vi.hoisted(async () => {
     getVersion: () => '1.0.0',
     getAppPath: (): string => 'desktop-test-app',
     setAppLogsPath: vi.fn(),
+    setPath: vi.fn<(name: string, path: string) => void>(),
     getPath: vi.fn<(name: string) => string>(),
     setAboutPanelOptions: vi.fn<(options: Electron.AboutPanelOptionsOptions) => void>(),
     requestSingleInstanceLock: () => true,
@@ -1677,6 +1692,24 @@ describe('desktop main startup', () => {
     return host
   }
 
+  it('opens the private macOS workspace at startup without an account or API key', async () => {
+    vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64', resourcesPath: 'desktop-test-resources' })
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    const host = harness.hosts[0]!
+    host.fetch.mockImplementation(async () => Response.json({
+      loggedIn: false, hasApiKey: false, writable: true, localePreference: 'zh-CN', themePreference: 'dark',
+    }))
+    host.ready.resolve()
+
+    const window = harness.windows[0]!
+    await vi.waitFor(() => { expect(window.show).toHaveBeenCalledOnce() })
+    expect(harness.windows).toEqual([window])
+    expect(harness.nativeTheme.themeSource).toBe('dark')
+  })
+
   it('hides the workspace before intentional Host shutdown can look like reconnection', async () => {
     const host = await readyWorkspace()
     const window = harness.windows[0]!
@@ -1721,7 +1754,7 @@ describe('desktop main startup', () => {
     expect(harness.trays[0]!.setContextMenu.mock.calls.length).toBe(relabels + 1)
   })
 
-  it('hides a macOS owner with a mandatory view without quitting or stopping the Host', async () => {
+  it('quits the private macOS run when its owner closes during a mandatory update', async () => {
     vi.stubGlobal('process', { ...process, platform: 'darwin' })
     harness.embeddedPolicy = { origin: 'https://policy.example.com', allowedPageOrigins: ['https://downloads.example.com'] }
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: 40005, data: {
@@ -1730,16 +1763,13 @@ describe('desktop main startup', () => {
     const host = await readyWorkspace()
     await harness.policyBlocked.promise
     const window = harness.windows[0]!
-    const hides = window.hide.mock.calls.length
     window.close()
-    expect(window.hide).toHaveBeenCalledTimes(hides + 1)
-    expect(window.isDestroyed()).toBe(false)
-    expect(harness.app.quit).not.toHaveBeenCalled()
+    await host.stopping.promise
+    expect(harness.app.quit).toHaveBeenCalled()
     expect(harness.backgroundNotice.close).not.toHaveBeenCalled()
-    expect(host.inspectQuit).not.toHaveBeenCalled()
-    expect(host.stop).not.toHaveBeenCalled()
-    harness.app.emit('activate')
-    expect(window.show).toHaveBeenCalled()
+    expect(host.inspectQuit).toHaveBeenCalledOnce()
+    host.exited.resolve()
+    await harness.quitCompleted.promise
   })
 
   it('keeps the workspace visible while acknowledgement is pending and ignores a destroyed window', async () => {
@@ -1765,21 +1795,22 @@ describe('desktop main startup', () => {
     expect(window.hide).not.toHaveBeenCalled()
   })
 
-  it('leaves macOS fullscreen before hiding on close and reopens the hidden window on activate', async () => {
+  it('uses private paths and quits when the macOS fullscreen window closes', async () => {
     vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64', resourcesPath: 'desktop-test-resources' })
-    await readyWorkspace()
+    const host = await readyWorkspace()
+    const root = join(harness.app.getPath('userData'), 'private')
+    expect(harness.app.setPath).toHaveBeenCalledWith('userData', join(root, 'electron'))
+    expect(harness.app.setPath).toHaveBeenCalledWith('sessionData', join(root, 'electron'))
+    expect(harness.app.setAppLogsPath).toHaveBeenCalledWith(join(root, 'logs'))
+    expect(host.environment).toMatchObject({ DSH_HOME: join(root, 'dsh'), DSH_TELEMETRY_DISABLED: '1' })
     const window = harness.windows[0]!
     expect(harness.trays).toHaveLength(0)
     window.fullscreen = true
     window.close()
-    expect(window.setFullScreen).toHaveBeenCalledWith(false)
-    expect(window.hide).toHaveBeenCalledOnce()
+    await host.stopping.promise
     expect(harness.backgroundNotice.close).not.toHaveBeenCalled()
-    window.show.mockClear()
-    harness.app.emit('activate', {}, false)
-    expect(window.show).toHaveBeenCalledOnce()
-    harness.app.emit('activate', {}, true)
-    expect(window.show).toHaveBeenCalledOnce()
+    host.exited.resolve()
+    await harness.quitCompleted.promise
   })
 
   it('skips the confirmation during a macOS shutdown but asks again once a cancelled shutdown returns focus', async () => {

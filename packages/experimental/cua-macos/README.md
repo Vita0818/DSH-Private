@@ -58,6 +58,7 @@ Source builds default to `sourceSigning: ad-hoc`, without creating certificates 
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `agentPreset` | `ptc` | Register tools and guidance only for Agents bound to this preset; `false` registers globally. |
+| `startOnDemand` | `false` | Wait for the conversation to call `cua_start` before sending the complete tool schema and instructions. |
 | `allowedApps` | `[]` | Legacy path/signature grants, imported once for removal; they do not authorize new bundle-ID identities. |
 | `helperPath` | package-owned executable | Absolute executable inside the signed helper `.app`; a bare binary fails with `NATIVE_APPLICATION_REQUIRED`. |
 | `requireSystemPointerApproval` | `true` | Ask on the first explicit request to move the system pointer. With `false`, only explicitly requested moves use it. |

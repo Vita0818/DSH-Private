@@ -71,7 +71,9 @@ Command registration is optional after installing Desktop. Use **Manage dsh Comm
 
 ## Closing the window and quitting
 
-Closing the main window (macOS close button and ⌘W; Windows ×, Alt+F4, and the taskbar Close window command) hides it; Windows asks for acknowledgement before the first hide. The page and the Host keep running, tasks continue, and the next show presents the same document with its session, drafts, and scroll position; a fullscreen macOS window leaves fullscreen before hiding. The window returns through the Dock icon, a second launch, or `dsh://open` on macOS, and through the tray on Windows. Minimize is unchanged. Closing the welcome window before the workspace opens quits on Windows and, on macOS, keeps the application in the Dock without a window.
+On macOS, each launch starts a private run. The Host, session history, Electron data, caches, and diagnostics live in a per-run temporary directory. Desktop saves model configuration, model credentials, and DeepSeek account credentials in `desktop-connections` under the ordinary Harness home and loads them at the next launch. Other connection settings apply for the current run. Closing the main or welcome window and using ⌘Q both quit the run and stop the Host. A cleanup process removes the temporary directory after Electron exits. Files the user saves to another location stay at that location.
+
+On Windows, closing the main window by its close button, Alt+F4, or the taskbar command hides it after the first acknowledgement. The Host and page keep running. Reopening from the system tray resumes the session, drafts, and scroll position. Closing the welcome window quits the application.
 
 Windows keeps a tray icon for the whole run. Its tooltip is the product name, a single click shows and focuses the window, and the context menu offers Open DeepSeek Harness and Quit DeepSeek Harness in the shell locale. Before the first hide, the shared update-dialog overlay explains that running tasks continue and the window can be reopened from the system tray. Confirm hides the window and writes `background-close-confirmed` under Electron userData; Escape, dismissal, or dialog failure keeps the window visible and does not record acknowledgement. Repeated close requests focus the existing shell dialog. In-place updates retain the marker and uninstall removes it. The old `background-notice-shown` marker does not suppress this confirmation. Closing the window sends no system notification. The tray bitmaps are `resources/tray-windows.ico`, rendered from `resources/icon-windows.svg` at 16, 20, 24, 32, 40, 48, and 64 pixels by `pnpm run render:tray-icon`, and packaged as `resources/tray.ico`. macOS ships no menu bar icon.
 
@@ -185,6 +187,12 @@ macOS and Linux GUI launches inherit only the session manager's environment, wit
 
 <a id="develop"></a>
 
+## macOS profile
+
+The macOS Host applies the [local profile patch](../desktop-host/macos-profile.patch.yml). New sessions use the Standard preset with web search, page fetch, workspace file tools, and shell commands. The macOS package omits the LibreOffice engines and the profile omits the Office tools and scheduler.
+
+The private macOS prompt tells the Standard assistant to start interactive webpage work with `browser_start` and native app work with `cua_start` when those tools are available. Starting either exposes its tool definitions and operating guidance in that conversation. Native guidance summarizes permissions, observations, and input for the direct `cua` tool. Browser startup opens the installed Edge in an isolated context and stores its generated files under the run directory. The packaged macOS helper receives a private socket directory. Application confirmations belong to the run's local authorization store. macOS Accessibility is required for native inspection and input, and Screen Recording is required for screenshots.
+
 ## Develop
 
 The development application menu offers Reload Page (Cmd+R on macOS, Ctrl+R elsewhere) and Restart App and Host. Restart waits for Host shutdown before relaunching Electron and starting a new Host; neither action rebuilds source files.
@@ -213,11 +221,13 @@ Dependency installation does not run the locked Electron package's separate bina
 
 ### Startup onboarding
 
+Private macOS launches open the workspace as soon as it is ready. This startup path skips the native Welcome window and the in-app introduction. Sign-in and model credentials are available in Account and Models settings.
+
 The API-key input starts empty and uses `autocomplete="new-password"` to ask Chromium not to autofill saved login passwords.
 
-Repeated launches and `dsh://open` keep the workspace hidden until the startup credential check or a welcome action permits entry. Entering from Welcome places keyboard focus on the document without selecting a sidebar control; Tab navigation remains available.
+During startup, a repeated launch or `dsh://open` waits for the window selected by the startup flow. Entering from Welcome places keyboard focus on the document and supports Tab navigation.
 
-Desktop checks configured model API-key references after the Host starts and before opening the workspace. With no configured key, the welcome window offers the API-key page. Save and continue writes through the existing credential service using the official DeepSeek provider's configured reference, then opens the workspace. Set up later opens the workspace without saving the draft or a completion setting; the next process launch checks credentials again. Back to sign in returns to the entry and clears the unsaved key and validation message. Buttons keep their labels and block competing actions while saving or opening the workspace. The Desktop preload marker suppresses the Web credential dialog, while retaining the Models settings page and the welcome notice.
+On other startup paths, Desktop checks configured credentials before choosing which window to show. The Welcome window offers sign-in and API-key entry. Save and continue writes through the existing credential service using the official DeepSeek provider's configured reference, then opens the workspace. Set up later opens the workspace without saving the draft or a completion setting. Back to sign in returns to the entry and clears the unsaved key and validation message. Buttons keep their labels and block competing actions while saving or opening the workspace. The Desktop preload marker suppresses the automatic Web credential dialog.
 
 The welcome window reads the shared `locale.preference` before it appears. An explicit supported language choice wins; otherwise Desktop picks the first supported OS language and falls back to English. The main UI reads the same preference and OS language order through its isolated preload before mounting. Language changes in Settings update the shell’s current dictionary and menu; automatic selection writes no preference. The welcome window has no language selector.
 

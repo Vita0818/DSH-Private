@@ -20,7 +20,7 @@ import { isImageAdmissionError } from '@deepseek-ai/dsh-attachment'
 import type { AttachmentStore, ImageAttachmentRef, ImageMediaType, SaveImageAttachment } from '@deepseek-ai/dsh-attachment'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { ToolDefinition, ToolExecution, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
-import { assertSupportedJsonSchema } from '@deepseek-ai/dsh-tools'
+import { assertSupportedJsonSchema, isPlainJsonRecord } from '@deepseek-ai/dsh-tools'
 import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { describeError, McpLocalError } from './diagnostic.ts'
@@ -29,6 +29,10 @@ import { describeError, McpLocalError } from './diagnostic.ts'
 export interface ToolBridgeOptions {
   serverName: string
   toolCallTimeoutMs: number
+  /** Raw tool names accepted during each tool-list synchronization. */
+  allowedTools?: readonly string[]
+  /** Exact description replacements for the registered model-facing definitions. */
+  modelDescriptionReplacements?: Readonly<Record<string, string>>
   /** Generation cancellation combined with each tool execution's signal. */
   signal: AbortSignal
   /**
@@ -96,6 +100,33 @@ export function publicToolName(serverName: string, rawName: string): string {
   return `${normalized.slice(0, MAX_PUBLIC_NAME_LENGTH - HASH_LENGTH - 1)}_${hash}`
 }
 
+/** Replace annotations on schema nodes without rewriting examples, defaults, or argument values. */
+function replaceSchemaDescriptions(
+  inputSchema: Record<string, unknown>,
+  replacements: ReadonlyMap<string, string>,
+): Record<string, unknown> {
+  const revised = structuredClone(inputSchema)
+  const nodes = [revised]
+  for (const node of nodes) {
+    if (typeof node.description === 'string') {
+      const replacement = replacements.get(node.description)
+      if (replacement !== undefined) node.description = replacement
+    }
+    if (isPlainJsonRecord(node.properties)) {
+      for (const property of Object.values(node.properties)) {
+        if (isPlainJsonRecord(property)) nodes.push(property)
+      }
+    }
+    if (isPlainJsonRecord(node.items)) nodes.push(node.items)
+    if (Array.isArray(node.oneOf)) {
+      for (const variant of node.oneOf) {
+        if (isPlainJsonRecord(variant)) nodes.push(variant)
+      }
+    }
+  }
+  return revised
+}
+
 /**
  * Sync the MCP server's tool list into the harness ToolRuntime.
  *
@@ -135,18 +166,22 @@ export async function syncTools(
   const response = client.getServerCapabilities()?.tools === undefined
     ? { tools: [] }
     : await client.listTools(undefined, { cacheMode: 'refresh', signal: opts.signal })
+  const allowedTools = opts.allowedTools?.length ? new Set(opts.allowedTools) : undefined
+  const replacements = new Map(Object.entries(opts.modelDescriptionReplacements ?? {}))
   for (const tool of response.tools) {
+    if (allowedTools !== undefined && !allowedTools.has(tool.name)) continue
     const publicName = publicToolName(opts.serverName, tool.name)
     if (definitions.has(publicName)) {
       throw new Error(
         `mcp-client(${opts.serverName}): server listed tool "${tool.name}" more than once — invalid tool list`,
       )
     }
+    const description = tool.description ?? ''
     definitions.set(publicName, createMcpToolDefinition(ctx, {
       name: publicName,
       rawName: tool.name,
-      description: tool.description ?? '',
-      inputSchema: tool.inputSchema,
+      description: replacements.get(description) ?? description,
+      inputSchema: replacements.size === 0 ? tool.inputSchema : replaceSchemaDescriptions(tool.inputSchema, replacements),
       outputSchema: tool.outputSchema,
       taskRequired: tool.execution?.taskSupport === 'required',
       call: async (args, execution) => {
