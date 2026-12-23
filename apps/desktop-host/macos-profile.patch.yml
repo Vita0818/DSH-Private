@@ -7,7 +7,7 @@
       - id: persona
         name: '@deepseek-ai/dsh-persona'
         config:
-          prefix: You are a personal assistant powered by the {{model}} model. Do your best to fulfill the user's requests.
+          prefix: You are a personal assistant powered by the {{model}} model.
       - id: agent-instructions
         name: '@deepseek-ai/dsh-agent-instructions'
         config:
@@ -85,6 +85,17 @@
   config:
     step: !!js "process.env.DSH_DESKTOP_PRIVATE_ROOT ? 'done' : 'welcome'"
 
+- id: ui-cua
+  disabled: !!js '!process.env.DSH_DESKTOP_PRIVATE_ROOT'
+- id: cua-runtime
+  disabled: !!js '!process.env.DSH_DESKTOP_PRIVATE_ROOT'
+- id: cua-macos
+  config:
+    agentPreset: standard
+    startOnDemand: true
+    offerSkill: false
+    runtimeDirectory: !!js process.env.DSH_DESKTOP_PRIVATE_ROOT
+
 - insert:
     - id: browser-use
       name: '@deepseek-ai/dsh-browser-use'
@@ -96,13 +107,3 @@
         mode: launch
         headless: false
         executablePath: '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
-    - id: cua-provider-registry
-      name: '@deepseek-ai/dsh-computer-use'
-      disabled: !!js '!process.env.DSH_DESKTOP_PRIVATE_ROOT'
-    - id: cua
-      name: '@deepseek-ai/dsh-experimental-cua-macos'
-      disabled: !!js "process.platform !== 'darwin' || !process.env.DSH_DESKTOP_PRIVATE_ROOT"
-      config:
-        agentPreset: standard
-        startOnDemand: true
-        runtimeDirectory: !!js process.env.DSH_DESKTOP_PRIVATE_ROOT

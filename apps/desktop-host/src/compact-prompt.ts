@@ -24,11 +24,11 @@ const NATIVE_DESKTOP_GUIDANCE = [
     + 'Element clicks target the center. If it is outside the window, pick a visible point in a fresh screenshot.',
   'Use show to unhide or restore a minimized window without activating it or switching Spaces. '
     + 'On FOREGROUND_REQUIRED, explain the need, activate the target, and observe again. '
-    + 'For essential physical pointer moves, set useSystemPointer: true on each mouseMove and wait for any pending approval. '
+    + 'For essential physical pointer moves, set useSystemInput: true on each mouseMove and wait for any pending approval. '
     + 'Use pointer-free actions after a denial for this session. After dismissal, request again only if the user asks. The pointer is not restored.',
   'Keyboard input targets the app. Verify the focused control first. Use pressKey with a separate key and modifiers array, typeText for literal text, or paste via the app’s Paste command. '
-    + 'Inspect again on PASTE_NOT_CONSUMED or any uncertain dispatch. Held keys via sendKeyEvent are scoped to run_code. '
-    + 'Read the provider README under node_modules/@deepseek-ai/dsh-experimental-cua-macos in the implementation checkout for detailed examples.',
+    + 'Inspect again on PASTE_NOT_CONSUMED or any uncertain dispatch. Held keys via sendKeyEvent remain pressed across programs and turns until an explicit up releases them through the same target. '
+    + 'Read the provider README under node_modules/@deepseek-ai/dsh-cua-macos in the implementation checkout for detailed examples.',
 ].join('\n\n')
 
 const SHORT_SECTIONS = new Map([
@@ -56,10 +56,10 @@ export function installCompactDesktopPrompt(ctx: Context): void {
   ctx.systemPrompt.section({
     name: 'desktop:computer-controls',
     order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'),
-    text: ({ scope, toolSet }) => {
+    text: ({ scope }) => {
       const guidance: string[] = []
-      if (ctx.tools.get('browser_start', scope, toolSet)) guidance.push('Start interactive webpage work with browser_start.')
-      if (ctx.tools.get('cua_start', scope, toolSet)) guidance.push('Start reading or controlling macOS apps with cua_start.')
+      if (ctx.tools.get('browser_start', scope)) guidance.push('Start interactive webpage work with browser_start.')
+      if (ctx.tools.get('cua_start', scope)) guidance.push('Start reading or controlling macOS apps with cua_start.')
       return guidance.join(' ')
     },
   })
