@@ -9,7 +9,7 @@ import WebServer from '@deepseek-ai/dsh-host-webserver'
 import * as Connection from '@deepseek-ai/dsh-client-connection'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { assertOfficeSkillsLoadable, smokeDesktopRuntime } from '../scripts/smoke-runtime.ts'
+import { assertOfficeSkillsLoadable, assertPrivateMacOSOperationTools, smokeDesktopRuntime } from '../scripts/smoke-runtime.ts'
 import { runtimeFixture } from './runtime-fixture.ts'
 
 const boundary = vi.hoisted(() => ({
@@ -39,7 +39,14 @@ const loadedSkills = [
   { name: 'office', bytes: 1317 },
 ]
 
-it('uses the private readiness Cookie for every packaged runtime HTTP probe', async () => {
+const runtimeProbeScenarios = [
+  { label: 'signed', environment: {}, operationTools: ['browser_start', 'cua_start'] },
+  { label: 'unsigned', environment: { DSH_DESKTOP_UNSIGNED: '1' }, operationTools: ['browser_start'] },
+]
+
+it.each(runtimeProbeScenarios)('uses the private readiness Cookie for every packaged runtime HTTP probe ($label)', async ({
+  environment, operationTools,
+}) => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-smoke-auth-'))
   const ctx = new Context()
   onTestFinished(async () => {
@@ -72,7 +79,7 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
       const path = request.url
       if (path === '/') response.end('<html>packaged fixture</html>')
       else if (path === '/desktop-smoke') response.end('plugin route ready')
-      else if (path === '/desktop-smoke-operation-tools') response.end(JSON.stringify(['browser_start', 'cua_start']))
+      else if (path === '/desktop-smoke-operation-tools') response.end(JSON.stringify(operationTools))
       else if (path === '/desktop-smoke-install') response.end('{}')
       else if (path === '/desktop-smoke-installed') response.end('installed plugin ready')
       else if (path === '/desktop-smoke-skills') response.end(JSON.stringify(process.platform === 'darwin' ? [] : loadedSkills))
@@ -105,7 +112,7 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
     return { stdout: '', stderr: '' }
   })
   vi.spyOn(console, 'log').mockImplementation(() => {})
-  await smokeDesktopRuntime(join(root, 'payload'), process.execPath, runtime, {}, resources)
+  await smokeDesktopRuntime(join(root, 'payload'), process.execPath, runtime, environment, resources)
   expect(requests.map(request => request.path)).toEqual(process.platform === 'darwin'
     ? ['/', '/desktop-smoke', '/desktop-smoke-operation-tools', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills']
     : [
@@ -117,6 +124,30 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
   expect(boundary.stop).toHaveBeenCalledOnce()
   expect(smokeHome).toBeDefined()
   expect(existsSync(smokeHome!)).toBe(false)
+})
+
+describe('assertPrivateMacOSOperationTools', () => {
+  it('accepts browser and computer use start for a signed runtime', () => {
+    expect(() => { assertPrivateMacOSOperationTools(['browser_start', 'cua_start'], false) }).not.toThrow()
+  })
+
+  it('accepts browser start without computer use for an unsigned runtime', () => {
+    expect(() => { assertPrivateMacOSOperationTools(['browser_start'], true) }).not.toThrow()
+  })
+
+  it('rejects an unsigned runtime missing browser start', () => {
+    const names = ['bash', 'read']
+    expect(() => { assertPrivateMacOSOperationTools(names, true) }).toThrow(
+      `desktop runtime: the private macOS preset is missing operation tools browser_start: ${JSON.stringify(names)}`,
+    )
+  })
+
+  it('rejects a signed runtime missing computer use start', () => {
+    const names = ['browser_start', 'bash']
+    expect(() => { assertPrivateMacOSOperationTools(names, false) }).toThrow(
+      `desktop runtime: the private macOS preset is missing operation tools cua_start: ${JSON.stringify(names)}`,
+    )
+  })
 })
 
 describe('assertOfficeSkillsLoadable', () => {
