@@ -41,7 +41,7 @@ const loadedSkills = [
 
 const runtimeProbeScenarios = [
   { label: 'signed', environment: {}, operationTools: ['browser_start', 'cua_start'] },
-  { label: 'unsigned', environment: { DSH_DESKTOP_UNSIGNED: '1' }, operationTools: ['browser_start'] },
+  { label: 'unsigned', environment: { DSH_DESKTOP_UNSIGNED: '1' }, operationTools: ['browser_start', 'cua_start'] },
 ]
 
 it.each(runtimeProbeScenarios)('uses the private readiness Cookie for every packaged runtime HTTP probe ($label)', async ({
@@ -127,24 +127,27 @@ it.each(runtimeProbeScenarios)('uses the private readiness Cookie for every pack
 })
 
 describe('assertPrivateMacOSOperationTools', () => {
-  it('accepts browser and computer use start for a signed runtime', () => {
-    expect(() => { assertPrivateMacOSOperationTools(['browser_start', 'cua_start'], false) }).not.toThrow()
+  it('accepts browser and computer use start', () => {
+    expect(() => { assertPrivateMacOSOperationTools(['browser_start', 'cua_start']) }).not.toThrow()
   })
 
-  it('accepts browser start without computer use for an unsigned runtime', () => {
-    expect(() => { assertPrivateMacOSOperationTools(['browser_start'], true) }).not.toThrow()
-  })
-
-  it('rejects an unsigned runtime missing browser start', () => {
+  it('rejects a runtime missing both operation tools', () => {
     const names = ['bash', 'read']
-    expect(() => { assertPrivateMacOSOperationTools(names, true) }).toThrow(
+    expect(() => { assertPrivateMacOSOperationTools(names) }).toThrow(
+      `desktop runtime: the private macOS preset is missing operation tools browser_start, cua_start: ${JSON.stringify(names)}`,
+    )
+  })
+
+  it('rejects a runtime missing browser start', () => {
+    const names = ['cua_start', 'bash']
+    expect(() => { assertPrivateMacOSOperationTools(names) }).toThrow(
       `desktop runtime: the private macOS preset is missing operation tools browser_start: ${JSON.stringify(names)}`,
     )
   })
 
-  it('rejects a signed runtime missing computer use start', () => {
+  it('rejects a runtime missing computer use start', () => {
     const names = ['browser_start', 'bash']
-    expect(() => { assertPrivateMacOSOperationTools(names, false) }).toThrow(
+    expect(() => { assertPrivateMacOSOperationTools(names) }).toThrow(
       `desktop runtime: the private macOS preset is missing operation tools cua_start: ${JSON.stringify(names)}`,
     )
   })

@@ -26,13 +26,12 @@ export function assertOfficeSkillsLoadable(results: ReadonlyArray<{ readonly nam
 }
 
 /**
- * Require the private macOS preset to expose browser start and, for signed builds, Computer Use start.
+ * Require the private macOS preset to expose browser start and Computer Use start.
  * @param names - Tool names exposed by a freshly mounted private macOS preset.
- * @param unsigned - Whether the runtime is an unsigned local build, which ships no Computer Use helper.
  * @throws Error naming every missing tool and all exposed tool names.
  */
-export function assertPrivateMacOSOperationTools(names: readonly string[], unsigned: boolean): void {
-  const required = unsigned ? ['browser_start'] : ['browser_start', 'cua_start']
+export function assertPrivateMacOSOperationTools(names: readonly string[]): void {
+  const required = ['browser_start', 'cua_start']
   const missing = required.filter(name => !names.includes(name))
   if (missing.length > 0) {
     throw new Error(`desktop runtime: the private macOS preset is missing operation tools ${missing.join(', ')}: ${JSON.stringify(names)}`)
@@ -233,7 +232,7 @@ export function apply(ctx) {
       const tools = await fetch(new URL('/desktop-smoke-operation-tools', ready.url), { headers: { cookie } })
       if (!tools.ok) throw new Error(`desktop runtime: macOS tool discovery failed: ${await tools.text()}`)
       const names = await tools.json() as string[]
-      assertPrivateMacOSOperationTools(names, environment.DSH_DESKTOP_UNSIGNED === '1')
+      assertPrivateMacOSOperationTools(names)
     }
     const installation = await fetch(new URL('/desktop-smoke-install', ready.url), {
       headers: { cookie }, signal: AbortSignal.timeout(120_000),
