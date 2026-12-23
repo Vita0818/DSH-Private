@@ -7,7 +7,7 @@
       - id: persona
         name: '@deepseek-ai/dsh-persona'
         config:
-          prefix: You are a personal assistant powered by the {{model}} model.
+          prefix: You are a personal assistant powered by the {{model}} model. Do your best to fulfill the user's requests.
       - id: agent-instructions
         name: '@deepseek-ai/dsh-agent-instructions'
         config:

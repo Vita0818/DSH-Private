@@ -193,7 +193,7 @@ macOS and Linux GUI launches inherit only the session manager's environment, wit
 
 ## macOS profile
 
-The macOS Host applies the [local profile patch](../desktop-host/macos-profile.patch.yml). New sessions use the Standard preset with web search, page fetch, workspace file tools, and shell commands. The macOS package omits the LibreOffice engines and the profile omits the Office tools and scheduler.
+The macOS Host applies the [local profile patch](../desktop-host/macos-profile.patch.yml). New sessions use the Standard preset with web search, page fetch, workspace file tools, and shell commands. The preset names the selected model and tells the assistant “Do your best to fulfill the user's requests.” The macOS package omits the LibreOffice engines and the profile omits the Office tools and scheduler.
 
 The private macOS prompt tells the Standard assistant to start interactive webpage work with `browser_start` and native app work with `cua_start` when those tools are available. Starting either exposes its tool definitions and operating guidance in that conversation. Native guidance summarizes permissions, observations, and input for the direct `cua` tool. Browser startup opens the installed Edge in an isolated context and stores its generated files under the run directory. The packaged macOS helper receives a private socket directory. Application confirmations belong to the run's local authorization store. macOS Accessibility is required for native inspection and input, and Screen Recording is required for screenshots.
 
