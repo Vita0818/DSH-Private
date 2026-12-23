@@ -1182,6 +1182,8 @@ export interface Config extends CuaConfig {
   }
   /** Interval in milliseconds between permission and position checks while the native guide is open. */
   permissionPollIntervalMs: number
+  /** Private owner-only directory for helper sockets, locks, and process identity files. Omission uses the per-user runtime directory. */
+  runtimeDirectory?: string
   /**
    * Source-build signing: `ad-hoc` (default) binds grants to the code hash;
    * an object selects an existing certificate in an explicitly configured keychain.
@@ -3483,6 +3485,10 @@ export interface StdioConfig {
   env: Record<string, string>
   /** Working directory for the child process. */
   cwd: string
+  /** Raw tool names eligible for registration. An empty or omitted list accepts the server catalog. */
+  allowedTools?: string[]
+  /** Exact replacements for model-facing tool and input-schema descriptions. */
+  modelDescriptionReplacements?: Readonly<Record<string, string>>
   /** Timeout per tool call or resource request in milliseconds. */
   toolCallTimeoutMs: number
   /** Optional budget for one connection attempt plus its initial tool sync, in milliseconds. */
@@ -3519,6 +3525,10 @@ export interface StreamableHttpConfig {
   url: string
   /** Additional headers attached to MCP requests. */
   headers: Record<string, string>
+  /** Raw tool names eligible for registration. An empty or omitted list accepts the server catalog. */
+  allowedTools?: string[]
+  /** Exact replacements for model-facing tool and input-schema descriptions. */
+  modelDescriptionReplacements?: Readonly<Record<string, string>>
   /** Timeout per tool call or resource request in milliseconds. */
   toolCallTimeoutMs: number
   /** Optional budget for one connection attempt plus its initial tool sync, in milliseconds. */

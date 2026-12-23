@@ -87,7 +87,9 @@ export function watchWindowActivity(ctx: Context, config: Config): Pick<CuaBacke
     const readKey = randomUUID()
     const closed = new AbortController()
     const { recentActivityWindowMs, inputGap } = config
-    const channel = createSharedNativeChannel(owner, native, { recentActivityWindowMs, inputGap, activityReadKey: readKey }, config.runtimeDirectory)
+    const channel = createSharedNativeChannel(
+      owner, native, { recentActivityWindowMs, inputGap, activityReadKey: readKey }, config.runtimeDirectory,
+    )
     let reader: NativeClient | undefined
     const entry: Owner = {
       signal: closed.signal, verify: call.verify, staged: [], used: false,

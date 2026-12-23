@@ -81,7 +81,7 @@ it.skipIf(process.platform === 'win32')('keeps run data while its owner is conne
   const child = spawn(process.execPath, [worker, session.root], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
   onTestFinished(() => { child.kill() })
   const exit = once(child, 'exit')
-  const [message] = await once(child, 'message')
+  const [message] = await once(child, 'message') as [unknown]
   expect(message).toBe('ready')
   expect(existsSync(join(session.home, 'conversation'))).toBe(true)
   child.disconnect()
@@ -99,7 +99,7 @@ it.skipIf(process.platform === 'win32')('refuses a symlink as a cleanup root', a
   symlinkSync(target, link)
   const child = spawn(process.execPath, [worker, link], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
   onTestFinished(() => { child.kill() })
-  const [code] = await once(child, 'exit')
+  const [code] = await once(child, 'exit') as [number | null]
   expect(code).not.toBe(0)
   expect(readFileSync(join(target, 'history'), 'utf8')).toBe('Keep')
 })
@@ -109,7 +109,7 @@ it.skipIf(process.platform === 'win32')('leaves a replacement directory intact a
   const session = createDesktopPrivateSession(join(parent, 'empty-seed'), parent)
   const child = spawn(process.execPath, [worker, session.root], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
   onTestFinished(() => { child.kill() })
-  const exit = once(child, 'exit')
+  const exit = once(child, 'exit') as Promise<[number | null]>
   await once(child, 'message')
   renameSync(session.root, join(parent, 'run-moved'))
   mkdirSync(session.root, { mode: 0o700 })

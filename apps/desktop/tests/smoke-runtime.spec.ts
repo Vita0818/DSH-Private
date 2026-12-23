@@ -72,9 +72,10 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
       const path = request.url
       if (path === '/') response.end('<html>packaged fixture</html>')
       else if (path === '/desktop-smoke') response.end('plugin route ready')
+      else if (path === '/desktop-smoke-operation-tools') response.end(JSON.stringify(['browser_start', 'cua_start']))
       else if (path === '/desktop-smoke-install') response.end('{}')
       else if (path === '/desktop-smoke-installed') response.end('installed plugin ready')
-      else if (path === '/desktop-smoke-skills') response.end(JSON.stringify(loadedSkills))
+      else if (path === '/desktop-smoke-skills') response.end(JSON.stringify(process.platform === 'darwin' ? [] : loadedSkills))
       else if (path?.startsWith('/desktop-smoke-office/')) response.end('%PDF-1.7\nfixture\n%%EOF')
       else if (path?.startsWith('/desktop-smoke-office-operations/')) response.end(JSON.stringify({
         images: ['89504e470d0a1a0a'], converted: '504b0304', recalculated: path.endsWith('/xlsx') ? '504b0304' : null,
@@ -105,11 +106,13 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
   })
   vi.spyOn(console, 'log').mockImplementation(() => {})
   await smokeDesktopRuntime(join(root, 'payload'), process.execPath, runtime, {}, resources)
-  expect(requests.map(request => request.path)).toEqual([
-    '/', '/desktop-smoke', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills',
-    '/desktop-smoke-office/docx', '/desktop-smoke-office/xlsx', '/desktop-smoke-office/pptx',
-    '/desktop-smoke-office-operations/docx', '/desktop-smoke-office-operations/xlsx', '/desktop-smoke-office-operations/pptx',
-  ])
+  expect(requests.map(request => request.path)).toEqual(process.platform === 'darwin'
+    ? ['/', '/desktop-smoke', '/desktop-smoke-operation-tools', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills']
+    : [
+      '/', '/desktop-smoke', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills',
+      '/desktop-smoke-office/docx', '/desktop-smoke-office/xlsx', '/desktop-smoke-office/pptx',
+      '/desktop-smoke-office-operations/docx', '/desktop-smoke-office-operations/xlsx', '/desktop-smoke-office-operations/pptx',
+    ])
   expect(requests.every(request => request.cookie === cookie)).toBe(true)
   expect(boundary.stop).toHaveBeenCalledOnce()
   expect(smokeHome).toBeDefined()

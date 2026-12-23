@@ -191,7 +191,8 @@ export function mountSessionMcp(ctx: Context, options: SessionMcpOptions): void 
             ...options.env === undefined ? {} : { env: options.env },
             cwd: await workingDirectory.ensure(agent, signal),
             ...options.allowedTools === undefined ? {} : { allowedTools: [...options.allowedTools] },
-            ...options.modelDescriptionReplacements === undefined ? {} : { modelDescriptionReplacements: options.modelDescriptionReplacements },
+            ...options.modelDescriptionReplacements === undefined
+              ? {} : { modelDescriptionReplacements: options.modelDescriptionReplacements },
             ...options.toolCallTimeoutMs === undefined ? {} : { toolCallTimeoutMs: options.toolCallTimeoutMs },
             failOnStartupError: true,
             reconnect: { enabled: false },
@@ -241,7 +242,7 @@ export function mountSessionMcp(ctx: Context, options: SessionMcpOptions): void 
       name: 'browser_start',
       description: "Start this conversation's private browser and load its page tools.",
       parameters: { type: 'object', properties: {}, additionalProperties: false },
-      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value as string }] },
       async execute(_args, exec) {
         const agent = exec.agent
         if (agent === undefined || clients.get(agent) === undefined) {

@@ -21,7 +21,7 @@ it.skipIf(process.platform === 'win32' || webSnapshotMode() === 'record')(
     vi.stubEnv('DSH_DESKTOP_PRIVATE_ROOT', root)
     try {
       const portablePatch = join(root, 'portable.patch.yml')
-      await writeFile(portablePatch, '- id: cua\n  disabled: true\n')
+      await writeFile(portablePatch, '- id: ui-cua\n  disabled: true\n')
       const scaffold = await launchWebScaffold({
         extraOverlayPath: [patch, portablePatch], extraInstallAnchors: [desktopHost], replayFixture: fixture,
       })
@@ -46,7 +46,7 @@ it.skipIf(process.platform === 'win32' || webSnapshotMode() === 'record')(
           setup: agentCtx => scaffold.ctx.agentPresets.mount(agentCtx).then(() => undefined),
         })
         try {
-          const names = scaffold.ctx.tools.schemas(handle.agent).map(tool => tool.name)
+          const names = scaffold.ctx.tools.getAll(handle.agent).map(tool => tool.name)
           expect(names).toEqual(expect.arrayContaining([
             'bash', 'glob', 'grep', 'read', 'write', 'edit', 'web_search', 'web_fetch', 'browser_start',
           ]))
@@ -63,25 +63,19 @@ it.skipIf(process.platform === 'win32' || webSnapshotMode() === 'record')(
           expect(JSON.stringify(results[0])).toContain('WEB_E2E_OK')
 
           const signal = AbortSignal.timeout(5_000)
-          const toolSet = await scaffold.ctx.tools.resolve({ agent: handle.agent, modelSelection, signal })
-          try {
-            const search = await executeToolFixture(scaffold.ctx, {
-              agent: handle.agent,
-              toolSet,
-              callId: ToolCallId('desktop-search'),
-              name: 'web_search',
-              arguments: { queries: ['Desktop smoke query'] },
-              signal,
-            })
-            expect(search.isError, JSON.stringify(search.content)).toBe(false)
-            expect(search.content).toContainEqual(expect.objectContaining({
-              type: 'text',
-              text: expect.stringContaining('Desktop search result'),
-            }))
-            expect(queries).toEqual(['Desktop smoke query'])
-          } finally {
-            toolSet.dispose()
-          }
+          const search = await executeToolFixture(scaffold.ctx, {
+            agent: handle.agent,
+            callId: ToolCallId('desktop-search'),
+            name: 'web_search',
+            arguments: { queries: ['Desktop smoke query'] },
+            signal,
+          })
+          expect(search.isError, JSON.stringify(search.content)).toBe(false)
+          expect(search.content).toContainEqual(expect.objectContaining({
+            type: 'text',
+            text: expect.stringContaining('Desktop search result') as string,
+          }))
+          expect(queries).toEqual(['Desktop smoke query'])
         } finally {
           await handle.dispose()
         }

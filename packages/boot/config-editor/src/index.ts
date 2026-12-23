@@ -29,12 +29,16 @@ interface StoredConfig {
   config: Record<string, unknown>
 }
 
-function retainedConfigs(rows: readonly PatchOptions[], ids: ReadonlySet<string>): Map<string, StoredConfig> {
+function retainedConfigs(rows: readonly unknown[], ids: ReadonlySet<string>): Map<string, StoredConfig> {
   const selected = new Map<string, StoredConfig>()
   for (const row of rows) {
-    if (row == null || row.insert !== undefined || typeof row.id !== 'string' || !ids.has(row.id) || row.config === undefined) continue
-    if (row.config === null || typeof row.config !== 'object' || Array.isArray(row.config)) throw new Error('Retained configuration must be an object')
-    selected.set(row.id, { id: row.id, config: row.config as Record<string, unknown> })
+    if (typeof row !== 'object' || row === null || Array.isArray(row)) continue
+    const patch = row as Record<string, unknown>
+    if (patch.insert !== undefined || typeof patch.id !== 'string' || !ids.has(patch.id) || patch.config === undefined) continue
+    if (patch.config === null || typeof patch.config !== 'object' || Array.isArray(patch.config)) {
+      throw new Error('Retained configuration must be an object')
+    }
+    selected.set(patch.id, { id: patch.id, config: patch.config as Record<string, unknown> })
   }
   return selected
 }

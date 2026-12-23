@@ -119,7 +119,7 @@ export function apply(ctx) {
             meta: { cwd: ${JSON.stringify(home)} },
             setup: scope => ctx.agentPresets.mount(scope).then(() => undefined),
           })
-          try { response.end(JSON.stringify(ctx.tools.schemas(agent.agent).map(tool => tool.name))) }
+          try { response.end(JSON.stringify(ctx.tools.getAll(agent.agent).map(tool => tool.name))) }
           finally { await agent.dispose() }
         } catch (error) {
           response.statusCode = 500
@@ -219,7 +219,7 @@ export function apply(ctx) {
       const tools = await fetch(new URL('/desktop-smoke-operation-tools', ready.url), { headers: { cookie } })
       if (!tools.ok) throw new Error(`desktop runtime: macOS tool discovery failed: ${await tools.text()}`)
       const names = await tools.json() as string[]
-      if (!names.includes('browser_start') || !names.includes('cua')) {
+      if (!names.includes('browser_start') || !names.includes('cua_start')) {
         throw new Error('desktop runtime: the private macOS preset is missing browser or computer use')
       }
     }

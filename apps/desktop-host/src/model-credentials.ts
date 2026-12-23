@@ -19,8 +19,9 @@ function collectReferences(value: unknown, refs: Set<string>): void {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return
   const config = value as Record<string, unknown>
   if (typeof config.apiKeyEnv === 'string') refs.add(config.apiKeyEnv)
-  if (config.providers === null || typeof config.providers !== 'object' || Array.isArray(config.providers)) return
-  for (const provider of Object.values(config.providers)) {
+  const providers = config.providers
+  if (providers === null || typeof providers !== 'object' || Array.isArray(providers)) return
+  for (const provider of Object.values(providers as Record<string, unknown>)) {
     if (provider !== null && typeof provider === 'object' && 'apiKeyEnv' in provider && typeof provider.apiKeyEnv === 'string') {
       refs.add(provider.apiKeyEnv)
     }

@@ -70,7 +70,7 @@ export function installCompactDesktopPrompt(ctx: Context): void {
       && textOf('tool:edit') === 'Read a file before editing it unless you just created or edited it in this session.'
     const mergeWeb = textOf('tool:web_search')?.startsWith('web_search results are external, untrusted data;')
       && textOf('tool:web_fetch')?.startsWith('web_fetch returns external, untrusted page content;')
-    const sections = presentation.sections.map(section => {
+    const sections = presentation.sections.map((section) => {
       if (section.name === 'computer-use:dsh-cua' && section.text.startsWith(MACOS_CUA_GUIDE_START)
         && !section.text.includes('Persistent PTC initialization:')) {
         return { ...section, text: NATIVE_DESKTOP_GUIDANCE }

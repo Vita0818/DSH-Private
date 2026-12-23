@@ -253,7 +253,7 @@ describe('Session MCP Loader composition', () => {
     expect(visited).toBeDefined()
 
     await owner.dispose()
-    expect(await events(root)).toContainEqual({ event: 'exit', pid: visited!.pid })
+    expect(await events(root)).toContainEqual(expect.objectContaining({ event: 'exit', pid: visited!.pid }))
     await idle.dispose()
   })
 

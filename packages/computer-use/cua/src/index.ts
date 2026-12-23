@@ -587,13 +587,17 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
         }
       },
     }
-    yield installCuaTools(ctx, config, tool, guidance, programGuidance, agent => heldInputs?.release(agent) ?? Promise.resolve(), (execution) => {
-      execution.signal.throwIfAborted()
-      lifetime.signal.throwIfAborted()
-      const agent = executionAgent(execution)
-      if (ctx.agents.get(agent.id) !== agent) throw new NativeError('NATIVE_CLOSED', 'Computer use requires a live conversation')
-      return agent
-    })
+    yield installCuaTools(
+      ctx, config, tool, guidance, programGuidance,
+      agent => heldInputs?.release(agent) ?? Promise.resolve(),
+      (execution) => {
+        execution.signal.throwIfAborted()
+        lifetime.signal.throwIfAborted()
+        const agent = executionAgent(execution)
+        if (ctx.agents.get(agent.id) !== agent) throw new NativeError('NATIVE_CLOSED', 'Computer use requires a live conversation')
+        return agent
+      },
+    )
   }, 'dsh-cua.runtime')
 }
 

@@ -51,6 +51,8 @@
 
 - id: preset-ptc
   disabled: true
+- id: preset-chat
+  disabled: true
 - id: preset-minimal
   disabled: true
 - id: preset-cordis

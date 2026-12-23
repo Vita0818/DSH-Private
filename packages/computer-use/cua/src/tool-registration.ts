@@ -71,6 +71,11 @@ export function fixedScreenshotTarget(configured: CuaScreenshotTargetConfig, ima
   }
 }
 
+interface ScopedCuaRegistration {
+  scope: Scope
+  current?: { source?: ToolDefinition | PtcToolRegistry | undefined; key?: string; remove: () => void }
+}
+
 /**
  * Register raw CUA for Agents on the configured preset and a persistent program tool for every other Agent,
  * including Agents without a preset and compositions without a preset registry.
@@ -118,7 +123,7 @@ var cua = connectCua(() => tools.cua);
     name: 'cua_start',
     description: 'Enable native desktop controls for this conversation. Call this to inspect or operate desktop apps. The cua tool and its instructions appear on the next step.',
     parameters: { type: 'object', properties: {}, additionalProperties: false },
-    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value as string }] },
     execute(_args, execution) {
       execution.signal.throwIfAborted()
       const agent = activate(execution)
@@ -141,9 +146,11 @@ var cua = connectCua(() => tools.cua);
   ): { remove: () => void } => {
     const removeStart = scope.tools.register(startTool(onStart))
     let removeSource: (() => void) | undefined
-    let removePrompt: (() => void) | undefined
+    let removePrompt: () => void
     try {
-      if (source !== undefined) removeSource = source instanceof PtcToolRegistry ? scope.tools.include(source) : scope.tools.register(source)
+      if (source !== undefined) {
+        removeSource = source instanceof PtcToolRegistry ? scope.tools.include(source) : scope.tools.register(source)
+      }
       removePrompt = scope.systemPrompt.section(instructions)
     } catch (error) {
       try { removeSource?.() } finally { removeStart() }
@@ -151,10 +158,6 @@ var cua = connectCua(() => tools.cua);
     }
     return {
       remove: () => {
-        if (removePrompt === undefined) {
-          try { removeSource?.() } finally { removeStart() }
-          return
-        }
         try { removePrompt() } finally {
           try { removeSource?.() } finally { removeStart() }
         }
@@ -188,7 +191,7 @@ var cua = connectCua(() => tools.cua);
       }
       base.effect(function* () {
         yield async () => { await Promise.all([...scopes.values()].map(({ scope }) => scope.dispose())) }
-        yield base.on('agent/created', async ({ agent }) => {
+        yield base.on('agent/created', ({ agent }) => {
           if (closing) return
           sync(agent)
         })
@@ -204,11 +207,12 @@ var cua = connectCua(() => tools.cua);
     }).dispose
   }
   return ctx.inject(['tools', 'agents', 'systemPrompt'], (base) => {
-    const scopes = new Map<Agent, { scope: Scope; current?: { source?: ToolDefinition | PtcToolRegistry; key?: string; remove: () => void } }>()
+    const scopes = new Map<Agent, ScopedCuaRegistration>()
     let program: PtcToolRegistry | undefined
     let programBindings: AgentToolRegistry | undefined
     let programs: Fiber | undefined
     let closing = false
+    const isClosing = (): boolean => closing
     // The preset registry is optional; while none is mounted no Agent runs the configured preset.
     const modeOf = (agent: Agent): 'raw' | 'program' =>
       base.get('agentPresets')?.composedPreset(agent.ctx) === config.agentPreset ? 'raw' : 'program'
@@ -327,13 +331,12 @@ var cua = connectCua(() => tools.cua);
       })
       yield initializer.dispose
       yield base.on('agent/created', async ({ agent }) => {
-        if (closing) return
+        if (isClosing()) return
         if (modeOf(agent) === 'program') {
           if (runtime.uid !== null) await runtime.await()
           await initializer.await()
           await programs?.await()
-          // oxlint-disable-next-line typescript/no-unnecessary-condition -- Provider teardown can run while readiness awaits.
-          if (closing) return
+          if (isClosing()) return
           if (modeOf(agent) === 'program' && program === undefined) {
             throw new Error('CUA program tool is unavailable; restore its private runtime and workingDirectory services, or reload the provider')
           }

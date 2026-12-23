@@ -291,7 +291,7 @@ export async function syncTools(
     definitions.set(publicName, { rawName: tool.name, definition: createMcpToolDefinition(ctx, {
       name: publicName,
       rawName: tool.name,
-      description: replacements.get(description) ?? description,
+      description: replacements.get(tool.description ?? '') ?? (tool.description ?? ''),
       inputSchema: replacements.size === 0 ? tool.inputSchema : replaceSchemaDescriptions(tool.inputSchema, replacements),
       outputSchema: tool.outputSchema,
       taskRequired: tool.execution?.taskSupport === 'required',
