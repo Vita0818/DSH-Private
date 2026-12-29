@@ -492,14 +492,23 @@ export async function packageTarget(
     try { await execute(args, env, cwd) }
     catch (error) { preparationFailure ??= { error }; throw error }
   }
-  if (target.platform === 'win32') {
-    const clearHelperOutput = (output: string, executable: string): void => {
-      try {
-        rmSync(output, { recursive: true, force: true })
-      } catch (cause) {
-        throw new Error(`desktop package: cannot clear ${output}; stop any running ${executable} and retry`, { cause })
-      }
+  const clearHelperOutput = (output: string, executable: string): void => {
+    try {
+      rmSync(output, { recursive: true, force: true })
+    } catch (cause) {
+      throw new Error(`desktop package: cannot clear ${output}; stop any running ${executable} and retry`, { cause })
     }
+  }
+  if (target.platform === 'darwin' && invocation.unsigned) {
+    await packagingStep(run?.directory, 'macos:cua-helper', async () => {
+      const provider = 'packages/computer-use/cua-macos'
+      // The package ships every helper generation and architecture under native/bin; pack only this target.
+      clearHelperOutput(join(REPOSITORY_ROOT, provider, 'native/bin'), 'dsh-cua-native')
+      const helperArch = target.arch === 'x64' ? 'x86_64' : 'arm64'
+      await executePreparation(['--dir', provider, 'run', 'build:native', '--arch', helperArch], buildEnv, REPOSITORY_ROOT)
+    })
+  }
+  if (target.platform === 'win32') {
     await packagingStep(run?.directory, 'windows:cua-helper', async () => {
       const provider = 'packages/computer-use/cua-windows'
       clearHelperOutput(join(REPOSITORY_ROOT, provider, 'native/bin', `win-${target.arch}`), 'dsh-cua-windows.exe')

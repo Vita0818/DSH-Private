@@ -26,16 +26,13 @@ export function assertOfficeSkillsLoadable(results: ReadonlyArray<{ readonly nam
 }
 
 /**
- * Require the private Desktop preset to expose browser start and, for signed macOS builds, Computer Use start.
+ * Require the private Desktop preset to expose browser start and, on macOS, Computer Use start.
  * @param names - Tool names exposed by a freshly mounted private Desktop preset.
  * @param platform - Target platform of the runtime.
- * @param unsigned - Whether the runtime is an unsigned local macOS build, which ships no Computer Use helper.
  * @throws Error naming every missing tool and all exposed tool names.
  */
-export function assertPrivateDesktopOperationTools(
-  names: readonly string[], platform: NodeJS.Platform, unsigned: boolean,
-): void {
-  const required = platform === 'darwin' && !unsigned ? ['browser_start', 'cua_start'] : ['browser_start']
+export function assertPrivateDesktopOperationTools(names: readonly string[], platform: NodeJS.Platform): void {
+  const required = platform === 'darwin' ? ['browser_start', 'cua_start'] : ['browser_start']
   const missing = required.filter(name => !names.includes(name))
   if (missing.length > 0) {
     const labels: Partial<Record<NodeJS.Platform, string>> = { darwin: 'macOS', linux: 'Linux' }
@@ -239,7 +236,7 @@ export function apply(ctx) {
       const tools = await fetch(new URL('/desktop-smoke-operation-tools', ready.url), { headers: { cookie } })
       if (!tools.ok) throw new Error(`desktop runtime: ${runtime.platform} tool discovery failed: ${await tools.text()}`)
       const names = await tools.json() as string[]
-      assertPrivateDesktopOperationTools(names, runtime.platform, environment.DSH_DESKTOP_UNSIGNED === '1')
+      assertPrivateDesktopOperationTools(names, runtime.platform)
     }
     const installation = await fetch(new URL('/desktop-smoke-install', ready.url), {
       headers: { cookie }, signal: AbortSignal.timeout(120_000),

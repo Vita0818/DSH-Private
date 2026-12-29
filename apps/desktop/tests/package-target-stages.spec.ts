@@ -29,6 +29,8 @@ vi.mock('../scripts/native-package-builds.mjs', () => ({
 
 const buildHelper = '--dir packages/computer-use/cua-windows run build:native:x64'
 const buildCaptureHelper = '--dir packages/computer-use/app-cast run build:native --arch x64'
+const buildMacHelper = (arch: 'arm64' | 'x64'): string =>
+  `--dir packages/computer-use/cua-macos run build:native --arch ${arch === 'x64' ? 'x86_64' : 'arm64'}`
 
 // Keep the real orchestration and manifest reads; this suite owns no release directories or subprocesses.
 vi.mock('node:fs', async importOriginal => ({
@@ -94,6 +96,13 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('builds %s native addons b
       expect(capture[3].env).toMatchObject({ VSCMD_ARG_TGT_ARCH: 'x64' })
       expect(capture[3].env).not.toHaveProperty('DSH_DESKTOP_WINDOWS_TOKEN_PIN')
     } else {
+      const helperIndex = stages.indexOf(buildMacHelper(invocation.target.arch))
+      if (mode === '--unsigned') {
+        expect(helperIndex).toBeGreaterThan(stages.indexOf(native))
+        expect(helperIndex).toBeLessThan(packIndex)
+      } else {
+        expect(helperIndex).toBe(-1)
+      }
       expect(stages.some(stage => stage.startsWith('--dir packages/experimental/'))).toBe(false)
     }
     expect(stages.indexOf(native)).toBeLessThan(stages.findIndex(stage => stage.startsWith('run prepare:runtime')))
@@ -284,6 +293,9 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('selects branding from the
     expect(build).toBe(unsigned ? 'run build --profile local' : 'run build:official')
     expect(stages.some(stage => stage.startsWith('exec tsx apps/desktop/scripts/pack-local-packages.ts'))).toBe(unsigned)
     expect(stages.some(stage => stage.startsWith('run release:pack --family dsh'))).toBe(!unsigned)
+    if (platform === 'darwin') {
+      expect(stages.some(stage => stage.startsWith('--dir packages/computer-use/cua-macos run build:native'))).toBe(unsigned)
+    }
   }
 })
 
@@ -292,6 +304,7 @@ it.each([
   ['win-x64', 'run build --profile local'],
   ['mac-arm64', 'run build:native --arch arm64'],
   ['win-x64', 'run build:native --arch x64'],
+  ['mac-arm64', '--dir packages/computer-use/cua-macos run build:native --arch arm64'],
   ['mac-arm64', 'exec tsx apps/desktop/scripts/pack-local-packages.ts'],
   ['win-x64', 'exec tsx apps/desktop/scripts/pack-local-packages.ts'],
 ] as const)('stops unsigned %s packaging when %s fails', async (target, failure) => {
@@ -328,6 +341,7 @@ it.each([
   }, run)
   expect(stages.at(-2)).toBe(`exec electron-builder --config electron-builder.config.mjs --mac --${target === 'mac-arm64' ? 'arm64' : 'x64'} --publish never${directory ? ' --dir' : ''}`)
   expect(stages.at(-1)).toBe('exec tsx scripts/smoke-packaged-runtime.ts --unsigned')
+  expect(stages).toContain(buildMacHelper(target === 'mac-arm64' ? 'arm64' : 'x64'))
   for (const call of run.run.mock.calls) {
     expect(call[3].env).toMatchObject({ DSH_DESKTOP_UNSIGNED: '1', CSC_IDENTITY_AUTO_DISCOVERY: 'false' })
     for (const key of ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_API_KEY', 'DSH_DESKTOP_MACOS_SIGNING_IDENTITY', 'DSH_DESKTOP_MACOS_TEAM_ID']) {

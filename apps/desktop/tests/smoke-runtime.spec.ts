@@ -41,7 +41,7 @@ const loadedSkills = [
 
 const runtimeProbeScenarios = [
   { label: 'macOS signed', target: { platform: 'darwin' as const, arch: 'arm64' }, environment: {}, operationTools: ['browser_start', 'cua_start'], hasOffice: false },
-  { label: 'macOS unsigned', target: { platform: 'darwin' as const, arch: 'arm64' }, environment: { DSH_DESKTOP_UNSIGNED: '1' }, operationTools: ['browser_start'], hasOffice: false },
+  { label: 'macOS unsigned', target: { platform: 'darwin' as const, arch: 'arm64' }, environment: { DSH_DESKTOP_UNSIGNED: '1' }, operationTools: ['browser_start', 'cua_start'], hasOffice: false },
   { label: 'Linux', target: { platform: 'linux' as const, arch: 'x64' }, environment: {}, operationTools: ['browser_start'], hasOffice: false },
   { label: 'Windows', target: { platform: 'win32' as const, arch: 'x64' }, environment: {}, operationTools: [], hasOffice: true },
 ]
@@ -129,36 +129,38 @@ it.each(runtimeProbeScenarios)('uses the private readiness Cookie for every pack
 })
 
 describe('assertPrivateDesktopOperationTools', () => {
-  it('accepts browser and computer use start for a signed macOS runtime', () => {
-    expect(() => { assertPrivateDesktopOperationTools(['browser_start', 'cua_start'], 'darwin', false) }).not.toThrow()
-  })
-
-  it('accepts browser start without computer use for an unsigned macOS runtime', () => {
-    expect(() => { assertPrivateDesktopOperationTools(['browser_start'], 'darwin', true) }).not.toThrow()
+  it('accepts browser and computer use start for a macOS runtime', () => {
+    expect(() => { assertPrivateDesktopOperationTools(['browser_start', 'cua_start'], 'darwin') }).not.toThrow()
   })
 
   it('accepts browser start without computer use for a Linux runtime', () => {
-    expect(() => { assertPrivateDesktopOperationTools(['browser_start'], 'linux', false) }).not.toThrow()
-    expect(() => { assertPrivateDesktopOperationTools(['browser_start'], 'linux', true) }).not.toThrow()
+    expect(() => { assertPrivateDesktopOperationTools(['browser_start'], 'linux') }).not.toThrow()
   })
 
-  it('rejects an unsigned macOS runtime missing browser start', () => {
+  it('rejects a macOS runtime missing both operation tools', () => {
     const names = ['bash', 'read']
-    expect(() => { assertPrivateDesktopOperationTools(names, 'darwin', true) }).toThrow(
+    expect(() => { assertPrivateDesktopOperationTools(names, 'darwin') }).toThrow(
+      `desktop runtime: the private macOS preset is missing operation tools browser_start, cua_start: ${JSON.stringify(names)}`,
+    )
+  })
+
+  it('rejects a macOS runtime missing browser start', () => {
+    const names = ['cua_start', 'bash']
+    expect(() => { assertPrivateDesktopOperationTools(names, 'darwin') }).toThrow(
       `desktop runtime: the private macOS preset is missing operation tools browser_start: ${JSON.stringify(names)}`,
     )
   })
 
   it('rejects a Linux runtime missing browser start', () => {
     const names = ['bash', 'read']
-    expect(() => { assertPrivateDesktopOperationTools(names, 'linux', false) }).toThrow(
+    expect(() => { assertPrivateDesktopOperationTools(names, 'linux') }).toThrow(
       `desktop runtime: the private Linux preset is missing operation tools browser_start: ${JSON.stringify(names)}`,
     )
   })
 
-  it('rejects a signed macOS runtime missing computer use start', () => {
+  it('rejects a macOS runtime missing computer use start', () => {
     const names = ['browser_start', 'bash']
-    expect(() => { assertPrivateDesktopOperationTools(names, 'darwin', false) }).toThrow(
+    expect(() => { assertPrivateDesktopOperationTools(names, 'darwin') }).toThrow(
       `desktop runtime: the private macOS preset is missing operation tools cua_start: ${JSON.stringify(names)}`,
     )
   })
