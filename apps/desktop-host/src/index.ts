@@ -25,6 +25,11 @@ import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-des
 import { installCompactDesktopPrompt } from './compact-prompt.ts'
 import { DesktopModelCredentials, desktopModelStorage } from './model-credentials.ts'
 
+const PRIVATE_DESKTOP_PROFILES: Partial<Record<NodeJS.Platform, string>> = {
+  darwin: '../macos-profile.patch.yml',
+  linux: '../linux-profile.patch.yml',
+}
+
 export default DesktopModelCredentials
 
 async function main(): Promise<void> {
@@ -62,10 +67,9 @@ async function main(): Promise<void> {
   const installAnchor = join(runtimeDir, 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'package.json')
   const profile = loadProfileDirectory('dsh', projectDir, installAnchor)
   reportSkippedBundles('dsh', profile)
-  const storage = process.platform === 'darwin' ? desktopModelStorage() : undefined
-  const patchFiles = process.platform === 'darwin'
-    ? [fileURLToPath(new URL('../macos-profile.patch.yml', import.meta.url))]
-    : []
+  const privateProfile = PRIVATE_DESKTOP_PROFILES[process.platform]
+  const storage = privateProfile === undefined ? undefined : desktopModelStorage()
+  const patchFiles = privateProfile === undefined ? [] : [fileURLToPath(new URL(privateProfile, import.meta.url))]
   if (storage !== undefined) {
     const patch = join(projectDir, 'desktop-credentials.patch.yml')
     await writeFile(patch, `- id: credentials
@@ -183,7 +187,7 @@ async function main(): Promise<void> {
     authentication.dispose()
   }, 'desktop-host: authentication channel')
   if (storage !== undefined) ctx.configEditor.retainEntries(join(storage.directory, 'models.json'), storage.ids)
-  if (process.platform === 'darwin' && process.env.DSH_DESKTOP_PRIVATE_ROOT) installCompactDesktopPrompt(ctx)
+  if (privateProfile !== undefined && process.env.DSH_DESKTOP_PRIVATE_ROOT) installCompactDesktopPrompt(ctx)
   installOperationDiagnostics(ctx, record => send({ type: 'plugin-operation', record }), 32, runId)
   control.updateTasks = installDesktopUpdateTaskControl(ctx)
   control.quitInspection = installDesktopQuitInspection(ctx)

@@ -28,7 +28,7 @@ function collectReferences(value: unknown, refs: Set<string>): void {
   }
 }
 
-/** Read the persistence locations supplied by the macOS shell. */
+/** Read the persistence locations supplied by the private Desktop shell. */
 export function desktopModelStorage() {
   const directory = process.env.DSH_DESKTOP_PRIVATE_ROOT ? process.env.DSH_DESKTOP_CONNECTIONS : undefined
   if (!directory) return undefined

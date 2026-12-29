@@ -9,7 +9,7 @@ import WebServer from '@deepseek-ai/dsh-host-webserver'
 import * as Connection from '@deepseek-ai/dsh-client-connection'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { assertOfficeSkillsLoadable, assertPrivateMacOSOperationTools, smokeDesktopRuntime } from '../scripts/smoke-runtime.ts'
+import { assertOfficeSkillsLoadable, assertPrivateDesktopOperationTools, smokeDesktopRuntime } from '../scripts/smoke-runtime.ts'
 import { runtimeFixture } from './runtime-fixture.ts'
 
 const boundary = vi.hoisted(() => ({
@@ -40,12 +40,14 @@ const loadedSkills = [
 ]
 
 const runtimeProbeScenarios = [
-  { label: 'signed', environment: {}, operationTools: ['browser_start', 'cua_start'] },
-  { label: 'unsigned', environment: { DSH_DESKTOP_UNSIGNED: '1' }, operationTools: ['browser_start'] },
+  { label: 'macOS signed', target: { platform: 'darwin' as const, arch: 'arm64' }, environment: {}, operationTools: ['browser_start', 'cua_start'], hasOffice: false },
+  { label: 'macOS unsigned', target: { platform: 'darwin' as const, arch: 'arm64' }, environment: { DSH_DESKTOP_UNSIGNED: '1' }, operationTools: ['browser_start'], hasOffice: false },
+  { label: 'Linux', target: { platform: 'linux' as const, arch: 'x64' }, environment: {}, operationTools: ['browser_start'], hasOffice: false },
+  { label: 'Windows', target: { platform: 'win32' as const, arch: 'x64' }, environment: {}, operationTools: [], hasOffice: true },
 ]
 
 it.each(runtimeProbeScenarios)('uses the private readiness Cookie for every packaged runtime HTTP probe ($label)', async ({
-  environment, operationTools,
+  target, environment, operationTools, hasOffice,
 }) => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-smoke-auth-'))
   const ctx = new Context()
@@ -56,12 +58,12 @@ it.each(runtimeProbeScenarios)('uses the private readiness Cookie for every pack
     }
     await rm(root, { recursive: true, force: true })
   })
-  const runtime = runtimeFixture(join(root, 'payload'))
+  const runtime = runtimeFixture(join(root, 'payload'), undefined, undefined, target)
   const resources = join(root, 'runtime')
   const primary = join(resources, 'primary-runtime')
   mkdirSync(primary, { recursive: true })
   writeFileSync(join(primary, 'runtime.json'), JSON.stringify({
-    desktopVersion: '1.0.0', platform: process.platform, arch: process.arch,
+    desktopVersion: '1.0.0', platform: target.platform, arch: target.arch,
     python: '3.12.0', pythonPackages: {},
   }))
   const secret = Buffer.alloc(32, 7).toString('base64url')
@@ -82,7 +84,7 @@ it.each(runtimeProbeScenarios)('uses the private readiness Cookie for every pack
       else if (path === '/desktop-smoke-operation-tools') response.end(JSON.stringify(operationTools))
       else if (path === '/desktop-smoke-install') response.end('{}')
       else if (path === '/desktop-smoke-installed') response.end('installed plugin ready')
-      else if (path === '/desktop-smoke-skills') response.end(JSON.stringify(process.platform === 'darwin' ? [] : loadedSkills))
+      else if (path === '/desktop-smoke-skills') response.end(JSON.stringify(hasOffice ? loadedSkills : []))
       else if (path?.startsWith('/desktop-smoke-office/')) response.end('%PDF-1.7\nfixture\n%%EOF')
       else if (path?.startsWith('/desktop-smoke-office-operations/')) response.end(JSON.stringify({
         images: ['89504e470d0a1a0a'], converted: '504b0304', recalculated: path.endsWith('/xlsx') ? '504b0304' : null,
@@ -113,38 +115,50 @@ it.each(runtimeProbeScenarios)('uses the private readiness Cookie for every pack
   })
   vi.spyOn(console, 'log').mockImplementation(() => {})
   await smokeDesktopRuntime(join(root, 'payload'), process.execPath, runtime, environment, resources)
-  expect(requests.map(request => request.path)).toEqual(process.platform === 'darwin'
-    ? ['/', '/desktop-smoke', '/desktop-smoke-operation-tools', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills']
-    : [
+  expect(requests.map(request => request.path)).toEqual(hasOffice
+    ? [
       '/', '/desktop-smoke', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills',
       '/desktop-smoke-office/docx', '/desktop-smoke-office/xlsx', '/desktop-smoke-office/pptx',
       '/desktop-smoke-office-operations/docx', '/desktop-smoke-office-operations/xlsx', '/desktop-smoke-office-operations/pptx',
-    ])
+    ]
+    : ['/', '/desktop-smoke', '/desktop-smoke-operation-tools', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills'])
   expect(requests.every(request => request.cookie === cookie)).toBe(true)
   expect(boundary.stop).toHaveBeenCalledOnce()
   expect(smokeHome).toBeDefined()
   expect(existsSync(smokeHome!)).toBe(false)
 })
 
-describe('assertPrivateMacOSOperationTools', () => {
-  it('accepts browser and computer use start for a signed runtime', () => {
-    expect(() => { assertPrivateMacOSOperationTools(['browser_start', 'cua_start'], false) }).not.toThrow()
+describe('assertPrivateDesktopOperationTools', () => {
+  it('accepts browser and computer use start for a signed macOS runtime', () => {
+    expect(() => { assertPrivateDesktopOperationTools(['browser_start', 'cua_start'], 'darwin', false) }).not.toThrow()
   })
 
-  it('accepts browser start without computer use for an unsigned runtime', () => {
-    expect(() => { assertPrivateMacOSOperationTools(['browser_start'], true) }).not.toThrow()
+  it('accepts browser start without computer use for an unsigned macOS runtime', () => {
+    expect(() => { assertPrivateDesktopOperationTools(['browser_start'], 'darwin', true) }).not.toThrow()
   })
 
-  it('rejects an unsigned runtime missing browser start', () => {
+  it('accepts browser start without computer use for a Linux runtime', () => {
+    expect(() => { assertPrivateDesktopOperationTools(['browser_start'], 'linux', false) }).not.toThrow()
+    expect(() => { assertPrivateDesktopOperationTools(['browser_start'], 'linux', true) }).not.toThrow()
+  })
+
+  it('rejects an unsigned macOS runtime missing browser start', () => {
     const names = ['bash', 'read']
-    expect(() => { assertPrivateMacOSOperationTools(names, true) }).toThrow(
+    expect(() => { assertPrivateDesktopOperationTools(names, 'darwin', true) }).toThrow(
       `desktop runtime: the private macOS preset is missing operation tools browser_start: ${JSON.stringify(names)}`,
     )
   })
 
-  it('rejects a signed runtime missing computer use start', () => {
+  it('rejects a Linux runtime missing browser start', () => {
+    const names = ['bash', 'read']
+    expect(() => { assertPrivateDesktopOperationTools(names, 'linux', false) }).toThrow(
+      `desktop runtime: the private Linux preset is missing operation tools browser_start: ${JSON.stringify(names)}`,
+    )
+  })
+
+  it('rejects a signed macOS runtime missing computer use start', () => {
     const names = ['browser_start', 'bash']
-    expect(() => { assertPrivateMacOSOperationTools(names, false) }).toThrow(
+    expect(() => { assertPrivateDesktopOperationTools(names, 'darwin', false) }).toThrow(
       `desktop runtime: the private macOS preset is missing operation tools cua_start: ${JSON.stringify(names)}`,
     )
   })

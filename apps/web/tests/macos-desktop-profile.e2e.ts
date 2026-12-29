@@ -9,13 +9,16 @@ import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import type {} from '@deepseek-ai/dsh-web'
 import { fixtureUserPrompts, launchWebScaffold, webSnapshotMode } from './scaffold.ts'
 
-const patch = fileURLToPath(new URL('../../desktop-host/macos-profile.patch.yml', import.meta.url))
+const profiles = [
+  { name: 'macOS', patch: fileURLToPath(new URL('../../desktop-host/macos-profile.patch.yml', import.meta.url)) },
+  { name: 'Linux', patch: fileURLToPath(new URL('../../desktop-host/linux-profile.patch.yml', import.meta.url)) },
+]
 const desktopHost = fileURLToPath(new URL('../../desktop-host/package.json', import.meta.url))
 const fixture = fileURLToPath(new URL('../../../snapshots/web/macos-desktop-profile/session.v4.jsonl', import.meta.url))
 
-it.skipIf(process.platform === 'win32' || webSnapshotMode() === 'record')(
-  'replays a shell turn and calls web search with the macOS Desktop preset',
-  async () => {
+it.skipIf(process.platform === 'win32' || webSnapshotMode() === 'record').each(profiles)(
+  'replays a shell turn and calls web search with the $name private Desktop preset',
+  async ({ patch }) => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-desktop-profile-replay-'))
     vi.stubEnv('DSH_WEB_SEARCH_PROVIDER', 'desktop-test-search')
     vi.stubEnv('DSH_DESKTOP_PRIVATE_ROOT', root)

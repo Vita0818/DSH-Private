@@ -1853,8 +1853,10 @@ describe('desktop main startup', () => {
     return host
   }
 
-  it('opens the private macOS workspace at startup without an account or API key', async () => {
-    vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64', resourcesPath: 'desktop-test-resources' })
+  it.each(['darwin', 'linux'] as const)('opens the private %s workspace at startup without an account or API key', async (platform) => {
+    vi.stubGlobal('process', {
+      ...process, platform, arch: platform === 'darwin' ? 'arm64' : 'x64', resourcesPath: 'desktop-test-resources',
+    })
     await import('../src/main.ts')
     await harness.preparing.promise
     harness.prepared.resolve()
@@ -1915,8 +1917,8 @@ describe('desktop main startup', () => {
     expect(harness.trays[0]!.setContextMenu.mock.calls.length).toBe(relabels + 1)
   })
 
-  it('quits the private macOS run when its owner closes during a mandatory update', async () => {
-    vi.stubGlobal('process', { ...process, platform: 'darwin' })
+  it.each(['darwin', 'linux'] as const)('quits the private %s run when its owner closes during a mandatory update', async (platform) => {
+    vi.stubGlobal('process', { ...process, platform })
     harness.embeddedPolicy = { origin: 'https://policy.example.com', allowedPageOrigins: ['https://downloads.example.com'] }
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: 40005, data: {
       show_content: { title: 'Update required', detail: 'Please update' }, desktop_app_link: 'https://downloads.example.com/',
@@ -1956,8 +1958,10 @@ describe('desktop main startup', () => {
     expect(window.hide).not.toHaveBeenCalled()
   })
 
-  it('uses private paths and quits when the macOS fullscreen window closes', async () => {
-    vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64', resourcesPath: 'desktop-test-resources' })
+  it.each(['darwin', 'linux'] as const)('uses private paths and quits when the %s window closes', async (platform) => {
+    vi.stubGlobal('process', {
+      ...process, platform, arch: platform === 'darwin' ? 'arm64' : 'x64', resourcesPath: 'desktop-test-resources',
+    })
     const host = await readyWorkspace()
     const root = join(harness.app.getPath('userData'), 'private')
     expect(harness.app.setPath).toHaveBeenCalledWith('userData', join(root, 'electron'))

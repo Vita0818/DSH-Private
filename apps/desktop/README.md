@@ -73,7 +73,7 @@ Command registration is optional after installing Desktop. Windows manual uninst
 
 ## Closing the window and quitting
 
-On macOS, each launch starts a private run. The Host, session history, Electron data, caches, and diagnostics live in a per-run temporary directory. Desktop saves model configuration, model credentials, and DeepSeek account credentials in `desktop-connections` under the ordinary Harness home and loads them at the next launch. Other connection settings apply for the current run. Closing the main or welcome window and using ⌘Q both quit the run and stop the Host. A cleanup process removes the temporary directory after Electron exits. Files the user saves to another location stay at that location.
+On macOS and Linux, each launch starts a private run. The Host, session history, Electron data, caches, and diagnostics live in a per-run temporary directory. Desktop saves model configuration, model credentials, and DeepSeek account credentials in `desktop-connections` under the ordinary Harness home and loads them at the next launch. Other connection settings apply for the current run. Closing the main or welcome window or choosing Quit quits the run and stops the Host (⌘Q on macOS). A cleanup process removes the temporary directory after Electron exits. Files the user saves to another location stay at that location.
 
 On Windows, closing the main window by its close button, Alt+F4, or the taskbar command hides it after the first acknowledgement. The Host and page keep running. Reopening from the system tray resumes the session, drafts, and scroll position. Closing the welcome window quits the application.
 
@@ -191,11 +191,11 @@ macOS and Linux GUI launches inherit only the session manager's environment, wit
 
 <a id="develop"></a>
 
-## macOS profile
+## macOS and Linux profiles
 
-The macOS Host applies the [local profile patch](../desktop-host/macos-profile.patch.yml). New sessions use the Standard preset with web search, page fetch, workspace file tools, and shell commands. The preset names the selected model and tells the assistant “Do your best to fulfill the user's requests.” The macOS package omits the LibreOffice engines and the profile omits the Office tools and scheduler.
+The macOS Host applies the [macOS profile patch](../desktop-host/macos-profile.patch.yml), and the Linux Host applies the [Linux profile patch](../desktop-host/linux-profile.patch.yml). Both use the Standard preset with web search, page fetch, workspace file tools, and shell commands. The preset names the selected model and tells the assistant “Do your best to fulfill the user's requests.” Both packages omit the LibreOffice engines, and both profiles omit the Office tools and scheduler.
 
-The private macOS prompt tells the Standard assistant to start interactive webpage work with `browser_start` and native app work with `cua_start` when those tools are available. Starting either exposes its tool definitions and operating guidance in that conversation. Native guidance summarizes permissions, observations, and input for the direct `cua` tool. Browser startup opens the installed Edge in an isolated context and stores its generated files under the run directory. The packaged macOS helper receives a private socket directory. Application confirmations belong to the run's local authorization store. macOS Accessibility is required for native inspection and input, and Screen Recording is required for screenshots.
+The private Desktop prompt tells the Standard assistant to start interactive webpage work with `browser_start` when available, and on macOS native app work with `cua_start`. Starting either exposes its tool definitions and operating guidance in that conversation. Native guidance summarizes permissions, observations, and input for the direct `cua` tool. Browser startup opens the installed Edge on macOS or the first available Microsoft Edge, Google Chrome, or Chromium executable on Linux in an isolated context, and stores generated files under the run directory. The packaged macOS helper receives a private socket directory. Application confirmations belong to the run's local authorization store. macOS Accessibility is required for native inspection and input, and Screen Recording is required for screenshots. Linux has no native Computer Use provider.
 
 ## Develop
 
@@ -225,7 +225,7 @@ Dependency installation does not run the locked Electron package's separate bina
 
 ### Startup onboarding
 
-Private macOS launches open the workspace as soon as it is ready. This startup path skips the native Welcome window and the in-app introduction. Sign-in and model credentials are available in Account and Models settings.
+Private macOS and Linux launches open the workspace as soon as it is ready. This startup path skips the native Welcome window and the in-app introduction. Sign-in and model credentials are available in Account and Models settings.
 
 The API-key input starts empty and uses `autocomplete="new-password"` to ask Chromium not to autofill saved login passwords.
 

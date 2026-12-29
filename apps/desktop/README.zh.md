@@ -73,7 +73,7 @@ macOS 安装会创建 `/usr/local/bin/dsh`；目录权限需要时，系统会�
 
 ## 关闭窗口与退出
 
-macOS 每次启动都进入一份新的私密实例。Host、会话历史、Electron 数据、缓存和诊断日志写入本次运行的临时目录。Desktop 把模型设置、模型凭据及 DeepSeek 登录凭据保存在普通 Harness 主目录下的 `desktop-connections`，下次启动时重新加载。其他连接设置在本次运行内生效。关闭主窗口、关闭欢迎窗口或按 ⌘Q 都会退出本次运行并停止 Host。Electron 退出后，清理进程删除临时目录。用户明确保存到其他位置的文件保存在目标位置。
+macOS 和 Linux 每次启动都进入一份新的私密实例。Host、会话历史、Electron 数据、缓存和诊断日志写入本次运行的临时目录。Desktop 把模型设置、模型凭据及 DeepSeek 登录凭据保存在普通 Harness 主目录下的 `desktop-connections`，下次启动时重新加载。其他连接设置在本次运行内生效。关闭主窗口、关闭欢迎窗口或选择退出（macOS 为 ⌘Q）都会退出本次运行并停止 Host。Electron 退出后，清理进程删除临时目录。用户明确保存到其他位置的文件保存在目标位置。
 
 Windows 中点击关闭按钮、按 Alt+F4，或在任务栏关闭主窗口，首次确认后会隐藏窗口。Host 和页面继续运行，从系统托盘打开时会恢复会话、草稿和滚动位置。关闭欢迎窗口会退出应用。
 
@@ -191,11 +191,11 @@ macOS 和 Linux 从图形界面启动的程序只继承会话管理器提供的�
 
 <a id="develop"></a>
 
-## macOS 配置
+## macOS 与 Linux 配置
 
-macOS Host 加载[本地配置补丁](../desktop-host/macos-profile.patch.yml)。新会话使用标准预设，其中提供网页搜索、网页读取、工作区文件工具和终端命令。预设在助手身份中写入所选模型的名称，并要求助手尽量满足用户提出的要求。macOS 安装包移除了 LibreOffice 引擎，配置中移除了 Office 工具和定时任务。
+macOS Host 加载 [macOS 配置补丁](../desktop-host/macos-profile.patch.yml)，Linux Host 加载 [Linux 配置补丁](../desktop-host/linux-profile.patch.yml)。两者都使用标准预设，其中提供网页搜索、网页读取、工作区文件工具和终端命令。预设在助手身份中写入所选模型的名称，并要求助手尽量满足用户提出的要求。两个安装包都移除 LibreOffice 引擎，两套配置都移除 Office 工具和定时任务。
 
-macOS 私密实例简短说明两种能力的入口。工具可用时，标准助手通过 `browser_start` 操作网页，通过 `cua_start` 操作原生应用。调用后，当次会话才获得对应的工具定义和操作指引。原生指引围绕直接调用 `cua` 时所需的权限、观察和输入。浏览器启动时使用本机已安装的 Edge 打开隔离窗口，生成的文件保存在本次运行目录。随包安装的 macOS 辅助程序使用私密套接字目录，按应用授予的许可保存在本次运行的授权数据中。读取和操作原生窗口需要 macOS 辅助功能权限，截图需要屏幕录制权限。
+私密 Desktop 说明在工作网页时通过 `browser_start` 启动交互，在 macOS 上还通过 `cua_start` 启动原生应用操作。工具可用时，调用后当次会话才获得对应的工具定义和操作指引。原生指引围绕直接调用 `cua` 时所需的权限、观察和输入。浏览器启动时，macOS 使用本机已安装的 Edge，Linux 使用第一个可用的 Microsoft Edge、Google Chrome 或 Chromium 可执行文件，打开隔离窗口，生成的文件保存在本次运行目录。随包安装的 macOS 辅助程序使用私密套接字目录，按应用授予的许可保存在本次运行的授权数据中。读取和操作原生窗口需要 macOS 辅助功能权限，截图需要屏幕录制权限。Linux 没有原生 Computer Use 提供方。
 
 ## 开发
 
@@ -225,7 +225,7 @@ Web 侧的对应命令是 `pnpm run dev:web` 与 `pnpm run start:web`，见[开�
 
 ### 启动引导
 
-macOS 私密实例在工作区就绪后直接打开主界面，跳过原生欢迎窗和应用内介绍。登录与模型凭据可在账号和模型设置里配置。
+macOS 和 Linux 私密实例在工作区就绪后直接打开主界面，跳过原生欢迎窗和应用内介绍。登录与模型凭据可在账号和模型设置里配置。
 
 API Key 输入框初始为空，并通过 `autocomplete="new-password"` 请求 Chromium 不要自动填入已保存的登录密码。
 
