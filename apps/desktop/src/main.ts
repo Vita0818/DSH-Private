@@ -75,8 +75,10 @@ import { DesktopBackgroundNotice } from './background-notice.ts'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { createDesktopPrivateSession, privateDesktopHostEnvironment, startDesktopPrivateCleanup } from './private-session.ts'
 
-// The native helper appends a SHA-256 socket name to the run path.
-const privateSession = process.platform === 'darwin' ? createDesktopPrivateSession(resolveDshHome(), '/tmp') : undefined
+// Keep the run path short for Unix sockets; the macOS native helper appends a SHA-256 socket name.
+const privateSession = process.platform === 'darwin' || process.platform === 'linux'
+  ? createDesktopPrivateSession(resolveDshHome(), '/tmp')
+  : undefined
 const privateCleanup = privateSession === undefined ? undefined : startDesktopPrivateCleanup(privateSession.root)
 if (privateSession !== undefined) {
   app.setPath('userData', privateSession.userData)

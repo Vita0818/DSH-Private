@@ -26,16 +26,21 @@ export function assertOfficeSkillsLoadable(results: ReadonlyArray<{ readonly nam
 }
 
 /**
- * Require the private macOS preset to expose browser start and, for signed builds, Computer Use start.
- * @param names - Tool names exposed by a freshly mounted private macOS preset.
- * @param unsigned - Whether the runtime is an unsigned local build, which ships no Computer Use helper.
+ * Require the private Desktop preset to expose browser start and, for signed macOS builds, Computer Use start.
+ * @param names - Tool names exposed by a freshly mounted private Desktop preset.
+ * @param platform - Target platform of the runtime.
+ * @param unsigned - Whether the runtime is an unsigned local macOS build, which ships no Computer Use helper.
  * @throws Error naming every missing tool and all exposed tool names.
  */
-export function assertPrivateMacOSOperationTools(names: readonly string[], unsigned: boolean): void {
-  const required = unsigned ? ['browser_start'] : ['browser_start', 'cua_start']
+export function assertPrivateDesktopOperationTools(
+  names: readonly string[], platform: NodeJS.Platform, unsigned: boolean,
+): void {
+  const required = platform === 'darwin' && !unsigned ? ['browser_start', 'cua_start'] : ['browser_start']
   const missing = required.filter(name => !names.includes(name))
   if (missing.length > 0) {
-    throw new Error(`desktop runtime: the private macOS preset is missing operation tools ${missing.join(', ')}: ${JSON.stringify(names)}`)
+    const labels: Partial<Record<NodeJS.Platform, string>> = { darwin: 'macOS', linux: 'Linux' }
+    const label = labels[platform] ?? platform
+    throw new Error(`desktop runtime: the private ${label} preset is missing operation tools ${missing.join(', ')}: ${JSON.stringify(names)}`)
   }
 }
 
@@ -53,7 +58,8 @@ export async function smokeDesktopRuntime(
 ): Promise<void> {
   const home = mkdtempSync(join(tmpdir(), 'dsh-desktop-smoke-'))
   const profile = join(home, 'profiles', 'desktop')
-  const hasOffice = runtime.platform !== 'darwin'
+  const privateDesktop = runtime.platform === 'darwin' || runtime.platform === 'linux'
+  const hasOffice = !privateDesktop
   const hostEnvironment = {
     ...Object.fromEntries(Object.entries(environment).filter(([name]) => !/^(?:npm|pnpm|corepack)_/iu.test(name))),
     DSH_HOME: home, HOME: home, USERPROFILE: home,
@@ -61,7 +67,7 @@ export async function smokeDesktopRuntime(
     APPDATA: home, LOCALAPPDATA: home,
     npm_config_userconfig: join(home, 'npmrc'), npm_config_globalconfig: join(home, 'npmrc'),
     npm_config_store_dir: join(home, 'store'), npm_config_enable_global_virtual_store: 'false',
-    ...hasOffice ? {} : { DSH_DESKTOP_PRIVATE_ROOT: home },
+    ...privateDesktop ? { DSH_DESKTOP_PRIVATE_ROOT: home } : {},
   }
   const host = new DesktopHostProcess(node, root, profile, {
     environment: hostEnvironment, primaryRuntime: join(resourcesRuntime, 'primary-runtime'),
@@ -231,9 +237,9 @@ export function apply(ctx) {
     if (await pluginResponse.text() !== 'plugin route ready') throw new Error('desktop runtime: plugin HTTP route failed')
     if (!hasOffice) {
       const tools = await fetch(new URL('/desktop-smoke-operation-tools', ready.url), { headers: { cookie } })
-      if (!tools.ok) throw new Error(`desktop runtime: macOS tool discovery failed: ${await tools.text()}`)
+      if (!tools.ok) throw new Error(`desktop runtime: ${runtime.platform} tool discovery failed: ${await tools.text()}`)
       const names = await tools.json() as string[]
-      assertPrivateMacOSOperationTools(names, environment.DSH_DESKTOP_UNSIGNED === '1')
+      assertPrivateDesktopOperationTools(names, runtime.platform, environment.DSH_DESKTOP_UNSIGNED === '1')
     }
     const installation = await fetch(new URL('/desktop-smoke-install', ready.url), {
       headers: { cookie }, signal: AbortSignal.timeout(120_000),
@@ -250,7 +256,7 @@ export function apply(ctx) {
       assertOfficeSkillsLoadable(loadedSkills)
       console.log('desktop runtime: packaged Office skills listed and loaded')
     } else if (loadedSkills.some(skill => skill.bytes > 0)) {
-      throw new Error(`desktop runtime: macOS exposes Office skills: ${JSON.stringify(loadedSkills)}`)
+      throw new Error(`desktop runtime: the private ${runtime.platform} preset exposes Office skills: ${JSON.stringify(loadedSkills)}`)
     }
     for (const { extension } of inputs) {
       const converted = await fetch(new URL(`/desktop-smoke-office/${extension}`, ready.url), {

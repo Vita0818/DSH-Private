@@ -54,6 +54,9 @@ it.skipIf(process.platform === 'win32')('starts each run fresh and reads only th
     DSH_TELEMETRY_DISABLED: '1',
     PATH: '/bin',
   })
+  for (const path of ['native-cache', 'cache', 'config', 'data', 'state']) {
+    expect(statSync(join(second.root, path)).mode & 0o777).toBe(0o700)
+  }
 })
 
 it.skipIf(process.platform === 'win32')('uses saved model preferences and keeps an explicit reset across launches', () => {

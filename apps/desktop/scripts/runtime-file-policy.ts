@@ -28,7 +28,7 @@ export function desktopRuntimeFileExclusion(
   }
   const entry = packageParts.slice(nameParts).join('/')
   if (name.startsWith('@deepseek-ai/libreoffice-kit-')) {
-    if (target.platform === 'darwin') return 'Office engine omitted from macOS Desktop'
+    if (target.platform === 'darwin' || target.platform === 'linux') return 'Office engine omitted from private Desktop'
     if (name !== `@deepseek-ai/libreoffice-kit-${officeEngine}`) return 'LibreOffice other platform'
   }
   if (name === 'fs-ext' && /^build\/(?:Release|Debug)\/(?:obj(?:\/|$)|fs_ext\.(?:exp|lib|pdb|iobj|ipdb)$)/u.test(entry)) {

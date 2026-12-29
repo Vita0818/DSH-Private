@@ -18,6 +18,7 @@ export const DESKTOP_HOST_RUNTIME_FILES = [
   'lib/index.js',
   'lib/cli.js',
   'cordis.patch.yml',
+  'linux-profile.patch.yml',
   'macos-profile.patch.yml',
 ] as const
 

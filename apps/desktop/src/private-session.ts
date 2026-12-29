@@ -1,4 +1,4 @@
-/** Storage and cleanup for one macOS Desktop process. */
+/** Storage and cleanup for one private Desktop process. */
 
 import { spawn } from 'node:child_process'
 import { chmodSync, closeSync, constants, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -144,7 +144,10 @@ export function createDesktopPrivateSession(connectionHome: string, parent = tmp
   }
   try {
     chmodSync(root, 0o700)
-    for (const path of [session.home, session.userData, session.logs, session.crashDumps, session.temp, session.agents]) {
+    for (const path of [
+      session.home, session.userData, session.logs, session.crashDumps, session.temp, session.agents,
+      join(root, 'native-cache'), join(root, 'cache'), join(root, 'config'), join(root, 'data'), join(root, 'state'),
+    ]) {
       mkdirSync(path, { mode: 0o700 })
     }
     seedConnections(connectionHome, session)

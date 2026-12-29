@@ -158,16 +158,18 @@ it.each([
   }
 })
 
-it('omits Office engines from the macOS Desktop bundle', () => {
-  const mac = { platform: 'darwin', arch: 'arm64' } as const
-  expect(desktopRuntimeFileExclusion('@deepseek-ai/libreoffice-kit-darwin-arm64', mac, 'darwin-arm64')).toBeDefined()
-  expect(desktopRuntimeFileExclusion('@deepseek-ai/libreoffice-kit-wasm', mac, 'darwin-arm64')).toBeDefined()
-  expect(desktopRuntimeFileExclusion('@deepseek-ai/libreoffice-kit/package.json', mac, 'darwin-arm64')).toBeUndefined()
+it.each([
+  ['darwin', 'arm64', 'darwin-arm64'],
+  ['linux', 'x64', 'linux-x64-glibc'],
+] as const)('omits Office engines from the private %s Desktop bundle', (platform, arch, engine) => {
+  const target = { platform, arch } as const
+  expect(desktopRuntimeFileExclusion(`@deepseek-ai/libreoffice-kit-${engine}`, target, engine)).toBeDefined()
+  expect(desktopRuntimeFileExclusion('@deepseek-ai/libreoffice-kit-wasm', target, engine)).toBeDefined()
+  expect(desktopRuntimeFileExclusion('@deepseek-ai/libreoffice-kit/package.json', target, engine)).toBeUndefined()
 })
 
 it.each([
-  ['linux', 'x64', 'linux-x64'],
-  ['linux', 'arm64', 'wasm'],
+  ['win32', 'x64', 'win32-x64'],
   ['freebsd', 'x64', 'wasm'],
 ] as const)('retains only the selected Office engine for %s/%s', (platform, arch, engine) => {
   for (const candidate of ['linux-x64', 'darwin-arm64', 'wasm']) {

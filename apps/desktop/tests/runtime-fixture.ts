@@ -27,9 +27,12 @@ export function writePackage(modules: string, name: string, fields: Record<strin
  * @param root - New runtime directory.
  * @param version - Shell and dsh version.
  * @param nodeVersion - Bundled Node version recorded in resource metadata.
+ * @param target - Target platform and architecture; defaults to the current process.
  * @returns Sealed runtime metadata.
  */
-export function runtimeFixture(root: string, version = '1.0.0', nodeVersion = '24.17.0'): DesktopRuntimeDescriptor {
+export function runtimeFixture(
+  root: string, version = '1.0.0', nodeVersion = '24.17.0', target: { platform: NodeJS.Platform; arch: string } = process,
+): DesktopRuntimeDescriptor {
   const names = ['@deepseek-ai/dsh', '@deepseek-ai/dsh-desktop-host', '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/cordis']
   for (const name of names) {
     const bundle = name === '@deepseek-ai/dsh-base' || name === '@deepseek-ai/dsh-web-app'
@@ -46,5 +49,5 @@ export function runtimeFixture(root: string, version = '1.0.0', nodeVersion = '2
     writeFileSync(path, '')
   }
   writeFileSync(join(root, 'package.json'), '{"type":"module"}\n')
-  return writeDesktopRuntime(root, { schemaVersion: 1, version, nodeVersion, pnpmVersion: '11.7.0', hostProtocolVersion: DESKTOP_HOST_PROTOCOL_VERSION }, names)
+  return writeDesktopRuntime(root, { schemaVersion: 1, version, nodeVersion, pnpmVersion: '11.7.0', hostProtocolVersion: DESKTOP_HOST_PROTOCOL_VERSION }, names, target)
 }

@@ -1,4 +1,4 @@
-/** Compact model guidance for the private macOS Desktop profile. */
+/** Compact model guidance for the private Desktop profile. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-tools'
 
@@ -50,7 +50,7 @@ const SHORT_SECTIONS = new Map([
 ])
 
 /** Install compact sections and describe the browser and desktop controls admitted to each step.
- * @param ctx - Live private macOS Desktop Host context.
+ * @param ctx - Live private Desktop Host context.
  */
 export function installCompactDesktopPrompt(ctx: Context): void {
   ctx.systemPrompt.section({
